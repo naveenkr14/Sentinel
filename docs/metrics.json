@@ -1,0 +1,231 @@
+{
+  "status": "demo",
+  "dataset": "local synthetic demo data (not Kaggle metrics)",
+  "split": "time-based 70% train / 15% calibration / 15% held-out test",
+  "threshold": 0.07,
+  "precision": 0.972973,
+  "recall": 0.878049,
+  "f1": 0.923077,
+  "pr_auc": 0.989413,
+  "confusion_matrix": [
+    [
+      858,
+      1
+    ],
+    [
+      5,
+      36
+    ]
+  ],
+  "cost_table": [
+    {
+      "threshold": 0.07,
+      "false_positive_cost": 1.0,
+      "false_negative_cost": 125.0,
+      "total_cost": 126.0
+    },
+    {
+      "threshold": 0.1,
+      "false_positive_cost": 1.0,
+      "false_negative_cost": 125.0,
+      "total_cost": 126.0
+    },
+    {
+      "threshold": 0.3,
+      "false_positive_cost": 1.0,
+      "false_negative_cost": 175.0,
+      "total_cost": 176.0
+    },
+    {
+      "threshold": 0.5,
+      "false_positive_cost": 0.0,
+      "false_negative_cost": 175.0,
+      "total_cost": 175.0
+    },
+    {
+      "threshold": 0.62,
+      "false_positive_cost": 0.0,
+      "false_negative_cost": 175.0,
+      "total_cost": 175.0
+    },
+    {
+      "threshold": 0.8,
+      "false_positive_cost": 0.0,
+      "false_negative_cost": 200.0,
+      "total_cost": 200.0
+    },
+    {
+      "threshold": 0.9,
+      "false_positive_cost": 0.0,
+      "false_negative_cost": 200.0,
+      "total_cost": 200.0
+    }
+  ],
+  "pr_curve": [
+    {
+      "recall": 1.0,
+      "precision": 0.045556
+    },
+    {
+      "recall": 1.0,
+      "precision": 0.04675
+    },
+    {
+      "recall": 1.0,
+      "precision": 0.048009
+    },
+    {
+      "recall": 1.0,
+      "precision": 0.049338
+    },
+    {
+      "recall": 1.0,
+      "precision": 0.050743
+    },
+    {
+      "recall": 1.0,
+      "precision": 0.052229
+    },
+    {
+      "recall": 1.0,
+      "precision": 0.053806
+    },
+    {
+      "recall": 1.0,
+      "precision": 0.05548
+    },
+    {
+      "recall": 1.0,
+      "precision": 0.057263
+    },
+    {
+      "recall": 1.0,
+      "precision": 0.059163
+    },
+    {
+      "recall": 1.0,
+      "precision": 0.061194
+    },
+    {
+      "recall": 1.0,
+      "precision": 0.063369
+    },
+    {
+      "recall": 1.0,
+      "precision": 0.065705
+    },
+    {
+      "recall": 1.0,
+      "precision": 0.068333
+    },
+    {
+      "recall": 1.0,
+      "precision": 0.071057
+    },
+    {
+      "recall": 1.0,
+      "precision": 0.074007
+    },
+    {
+      "recall": 1.0,
+      "precision": 0.077213
+    },
+    {
+      "recall": 1.0,
+      "precision": 0.080709
+    },
+    {
+      "recall": 1.0,
+      "precision": 0.084536
+    },
+    {
+      "recall": 1.0,
+      "precision": 0.088745
+    },
+    {
+      "recall": 1.0,
+      "precision": 0.093394
+    },
+    {
+      "recall": 1.0,
+      "precision": 0.098558
+    },
+    {
+      "recall": 1.0,
+      "precision": 0.104326
+    },
+    {
+      "recall": 1.0,
+      "precision": 0.110811
+    },
+    {
+      "recall": 1.0,
+      "precision": 0.118156
+    },
+    {
+      "recall": 1.0,
+      "precision": 0.126543
+    },
+    {
+      "recall": 1.0,
+      "precision": 0.136667
+    },
+    {
+      "recall": 1.0,
+      "precision": 0.148014
+    },
+    {
+      "recall": 1.0,
+      "precision": 0.161417
+    },
+    {
+      "recall": 1.0,
+      "precision": 0.177489
+    },
+    {
+      "recall": 1.0,
+      "precision": 0.197115
+    },
+    {
+      "recall": 1.0,
+      "precision": 0.221622
+    },
+    {
+      "recall": 1.0,
+      "precision": 0.253086
+    },
+    {
+      "recall": 1.0,
+      "precision": 0.294964
+    },
+    {
+      "recall": 1.0,
+      "precision": 0.353448
+    },
+    {
+      "recall": 1.0,
+      "precision": 0.44086
+    },
+    {
+      "recall": 1.0,
+      "precision": 0.585714
+    },
+    {
+      "recall": 0.97561,
+      "precision": 0.851064
+    },
+    {
+      "recall": 0.585366,
+      "precision": 1.0
+    },
+    {
+      "recall": 0.0,
+      "precision": 1.0
+    }
+  ],
+  "cost_assumptions": {
+    "false_negative_cost": 25.0,
+    "false_positive_cost": 1.0,
+    "selection": "minimum calibration cost; metrics reported on later held-out test"
+  }
+}

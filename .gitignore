@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+.venv/
+.python/
+.uv-cache/
+backend/models/
+backend/artifacts/
+backend/data/
+node_modules/
+frontend/dist/
+frontend/tsconfig.tsbuildinfo
+.env
+*.db
+*.sqlite3

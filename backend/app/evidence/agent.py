@@ -1,0 +1,78 @@
+"""Strictly grounded Anthropic evidence drafter with validation and fallback."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from app.config import ANTHROPIC_MAX_TOKENS, ANTHROPIC_MODEL
+from app.evidence.templates import fallback_packet
+from app.models.schemas import EvidencePacket
+
+SYSTEM_PROMPT = """You draft chargeback evidence for a human analyst. Defense-only: never submit a dispute or take an account action.
+Use ONLY facts and values present in the supplied transaction JSON. Do not infer identity, authorization, delivery, intent, dates, policy violations, or outcomes. Do not use outside knowledge. Every transaction_facts item must have field and value copied verbatim from an input field. Every timeline item must have source_field and event copied verbatim from an input field. source_fields_used must contain only input JSON keys. If a fact is absent, omit it. Return JSON only with keys matching the requested schema; set human_approval_required to true and grounding_passed to true only when every factual item is source-backed."""
+
+
+def _validate_grounding(packet: EvidencePacket, source: dict[str, Any]) -> None:
+    """Reject packets containing unknown source fields or mismatched factual values."""
+
+    source_keys = set(source)
+    if not packet.human_approval_required or not packet.grounding_passed:
+        raise ValueError("packet must require human approval and assert grounding")
+    if any(field not in source_keys for field in packet.source_fields_used):
+        raise ValueError("packet cites a field absent from source")
+    for fact in packet.transaction_facts:
+        field = fact.get("field")
+        if field not in source_keys or fact.get("value") != str(source[field]):
+            raise ValueError("transaction fact is not an exact source value")
+    for event in packet.timeline:
+        field = event.get("source_field")
+        if field not in source_keys or event.get("event") != str(source[field]):
+            raise ValueError("timeline event is not an exact source value")
+    cited = {fact["field"] for fact in packet.transaction_facts} | {event["source_field"] for event in packet.timeline}
+    if not cited.issubset(set(packet.source_fields_used)):
+        raise ValueError("source_fields_used omits a cited field")
+
+
+class EvidenceAgent:
+    """Generate a schema-validated packet, falling back after two failed attempts."""
+
+    def __init__(self, client: Any = None, model: str = ANTHROPIC_MODEL):
+        self.client = client
+        self.model = model
+
+    def _client(self) -> Any:
+        """Lazily construct the Anthropic client so API use is optional locally."""
+
+        if self.client is not None:
+            return self.client
+        try:
+            from anthropic import Anthropic
+
+            self.client = Anthropic()
+        except Exception:
+            return None
+        return self.client
+
+    def draft(self, source: dict[str, Any]) -> EvidencePacket:
+        """Draft through Claude, retry malformed output once, then use deterministic fallback."""
+
+        client = self._client()
+        if client is None:
+            return fallback_packet(source)
+        request = json.dumps(source, sort_keys=True, default=str)
+        for _attempt in range(2):
+            try:
+                response = client.messages.create(
+                    model=self.model,
+                    max_tokens=ANTHROPIC_MAX_TOKENS,
+                    system=SYSTEM_PROMPT,
+                    messages=[{"role": "user", "content": f"Transaction JSON:\n{request}"}],
+                )
+                text = "".join(getattr(block, "text", "") for block in response.content).strip()
+                packet = EvidencePacket.model_validate(json.loads(text))
+                _validate_grounding(packet, source)
+                return packet
+            except Exception:
+                continue
+        return fallback_packet(source)

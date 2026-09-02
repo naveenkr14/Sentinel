@@ -1,0 +1,15 @@
+{
+  "transaction_id": "txn_demo_001",
+  "merchant_id": "mrc_northstar",
+  "amount": 1840.0,
+  "timestamp": "2026-09-02T10:00:00Z",
+  "currency": "USD",
+  "customer_id": "cus_117",
+  "device_id": "dev_4a",
+  "country": "NG",
+  "merchant_country": "US",
+  "mcc": "5732",
+  "is_disputed": true,
+  "V1": 2.8,
+  "V2": -2.2
+}
