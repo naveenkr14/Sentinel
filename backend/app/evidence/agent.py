@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from typing import Any
 
 from app.config import ANTHROPIC_MAX_TOKENS, ANTHROPIC_MODEL
@@ -11,6 +12,26 @@ from app.models.schemas import EvidencePacket
 
 SYSTEM_PROMPT = """You draft chargeback evidence for a human analyst. Defense-only: never submit a dispute or take an account action.
 Use ONLY facts and values present in the supplied transaction JSON. Do not infer identity, authorization, delivery, intent, dates, policy violations, or outcomes. Do not use outside knowledge. Every transaction_facts item must have field and value copied verbatim from an input field. Every timeline item must have source_field and event copied verbatim from an input field. source_fields_used must contain only input JSON keys. If a fact is absent, omit it. Return JSON only with keys matching the requested schema; set human_approval_required to true and grounding_passed to true only when every factual item is source-backed."""
+
+LLM_ALLOWED_FIELDS = {
+    "transaction_id",
+    "merchant_id",
+    "amount",
+    "currency",
+    "timestamp",
+    "country",
+    "merchant_country",
+    "mcc",
+    "is_disputed",
+    "Time",
+    *{f"V{i}" for i in range(1, 29)},
+}
+
+
+def _redact_for_llm(source: dict[str, Any]) -> dict[str, Any]:
+    """Keep customer, card, and device identifiers out of external AI requests."""
+
+    return {key: value for key, value in source.items() if key in LLM_ALLOWED_FIELDS}
 
 
 def _validate_grounding(packet: EvidencePacket, source: dict[str, Any]) -> None:
@@ -46,6 +67,8 @@ class EvidenceAgent:
 
         if self.client is not None:
             return self.client
+        if os.getenv("SENTINEL_ENABLE_ANTHROPIC", "false").lower() != "true":
+            return None
         try:
             from anthropic import Anthropic
 
@@ -60,7 +83,8 @@ class EvidenceAgent:
         client = self._client()
         if client is None:
             return fallback_packet(source)
-        request = json.dumps(source, sort_keys=True, default=str)
+        llm_source = _redact_for_llm(source)
+        request = json.dumps(llm_source, sort_keys=True, default=str)
         for _attempt in range(2):
             try:
                 response = client.messages.create(
@@ -71,7 +95,7 @@ class EvidenceAgent:
                 )
                 text = "".join(getattr(block, "text", "") for block in response.content).strip()
                 packet = EvidencePacket.model_validate(json.loads(text))
-                _validate_grounding(packet, source)
+                _validate_grounding(packet, llm_source)
                 return packet
             except Exception:
                 continue

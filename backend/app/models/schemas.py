@@ -2,12 +2,39 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timezone
+import math
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 RiskDecision = Literal["ALLOW", "REVIEW", "BLOCK"]
+UserRole = Literal["ANALYST", "ADMIN"]
+UserStatus = Literal["ACTIVE", "DISABLED"]
+
+
+class AuthLogin(BaseModel):
+    """Credentials accepted by the login endpoint; never echoed back."""
+
+    username: str = Field(min_length=1, max_length=320)
+    password: str = Field(min_length=1, max_length=1024)
+
+
+class PublicUser(BaseModel):
+    """Safe user identity returned to the frontend."""
+
+    id: int
+    username: str
+    role: UserRole
+    status: UserStatus
+    preview: bool = False
+    demo: bool = False
+
+
+class AuthLoginResponse(BaseModel):
+    """Login/rotation response containing identity but no token or secret."""
+
+    user: PublicUser
 
 
 class Transaction(BaseModel):
@@ -26,6 +53,20 @@ class Transaction(BaseModel):
     merchant_country: str | None = None
     mcc: str | None = None
     is_disputed: bool = False
+
+    @field_validator("amount")
+    @classmethod
+    def amount_must_be_finite(cls, value: float) -> float:
+        if not math.isfinite(value):
+            raise ValueError("amount must be finite")
+        return value
+
+    @field_validator("timestamp")
+    @classmethod
+    def timestamp_must_be_utc(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("timestamp must include a timezone")
+        return value.astimezone(timezone.utc)
 
 
 class RuleResult(BaseModel):
@@ -53,8 +94,14 @@ class ScoreResponse(BaseModel):
     transaction_id: str
     merchant_id: str
     amount: float
+    timestamp: datetime
+    currency: str
+    is_disputed: bool
     model_probability: float
+    risk_score: float
     threshold: float
+    review_threshold: float | None = None
+    model_version: str | None = None
     decision: RiskDecision
     reason: str
     rules: RuleResult
@@ -73,15 +120,21 @@ class EvidencePacket(BaseModel):
     controls_and_checks: list[str] = Field(default_factory=list)
     recommended_action: str
     source_fields_used: list[str] = Field(default_factory=list)
+    decision: RiskDecision | None = None
+    model_probability: float | None = None
+    risk_score: float | None = None
+    rule_results: RuleResult | None = None
+    model_factors: list[FeatureContribution] = Field(default_factory=list)
+    model_version: str | None = None
     grounding_passed: bool = False
     generated_by: Literal["anthropic", "deterministic_fallback"]
     human_approval_required: bool = True
 
 
 class EvidenceRequest(BaseModel):
-    """Input for generating evidence from one disputed transaction record."""
+    """Input for generating evidence from an already persisted transaction."""
 
-    transaction: Transaction
+    transaction_id: str = Field(min_length=1)
 
 
 class MetricsResponse(BaseModel):
@@ -98,6 +151,34 @@ class MetricsResponse(BaseModel):
     confusion_matrix: list[list[int]] | None = None
     cost_table: list[dict[str, float]] = Field(default_factory=list)
     pr_curve: list[dict[str, float]] = Field(default_factory=list)
+    roc_auc: float | None = None
+    fraud_count: int | None = None
+    legitimate_count: int | None = None
+    false_positive_rate: float | None = None
+    true_positive_rate: float | None = None
+    model_version: str | None = None
+    feature_contract_version: str | None = None
+    training_timestamp: str | None = None
+    dataset_identifier: str | None = None
+    dataset_row_count: int | None = None
+    training_row_count: int | None = None
+    validation_row_count: int | None = None
+    test_row_count: int | None = None
+    decision_thresholds: dict[str, float] = Field(default_factory=dict)
+    validation_metrics: dict[str, Any] = Field(default_factory=dict)
+    test_metrics: dict[str, Any] = Field(default_factory=dict)
+    dataset_validation: dict[str, Any] = Field(default_factory=dict)
+
+
+class ModelMetadataResponse(BaseModel):
+    """Safe active-model metadata exposed to the console and operators."""
+
+    status: Literal["trained", "unavailable", "demo"]
+    model_version: str | None = None
+    feature_contract_version: str | None = None
+    training_timestamp: str | None = None
+    decision_thresholds: dict[str, float] = Field(default_factory=dict)
+    evaluation_summary: dict[str, Any] = Field(default_factory=dict)
 
 
 class StoredEvidence(BaseModel):
@@ -105,6 +186,16 @@ class StoredEvidence(BaseModel):
 
     packet: EvidencePacket
     created_at: datetime
+
+
+class StoredTransaction(BaseModel):
+    """Persisted transaction, authoritative score, and evidence linkage."""
+
+    transaction: Transaction
+    score: ScoreResponse
+    evidence_reference: str | None = None
+    created_at: datetime
+    updated_at: datetime
 
 
 def transaction_dict(transaction: Transaction) -> dict[str, Any]:

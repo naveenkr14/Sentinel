@@ -13,7 +13,7 @@ def fallback_packet(source: dict[str, Any]) -> EvidencePacket:
     case_id = str(source.get("transaction_id", "unidentified-case"))
     allowed_fields = [
         field
-        for field in ("transaction_id", "merchant_id", "amount", "currency", "timestamp", "customer_id", "card_id", "device_id", "country", "merchant_country", "mcc", "is_disputed")
+        for field in ("transaction_id", "merchant_id", "amount", "currency", "timestamp", "customer_id", "card_id", "device_id", "country", "merchant_country", "mcc", "is_disputed", "Time", *[f"V{i}" for i in range(1, 29)])
         if field in source
     ]
     facts = [{"field": field, "value": str(source[field])} for field in allowed_fields]

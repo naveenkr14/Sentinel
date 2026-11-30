@@ -1,6 +1,6 @@
 """Tests for exact-source grounding and retry fallback behavior."""
 
-from app.evidence.agent import EvidenceAgent
+from app.evidence.agent import EvidenceAgent, _redact_for_llm
 from app.evidence.templates import fallback_packet
 
 
@@ -53,3 +53,12 @@ def test_fallback_fact_values_match_source_exactly() -> None:
     assert facts["amount"] == str(SOURCE["amount"])
     assert facts["merchant_id"] == SOURCE["merchant_id"]
     assert facts["is_disputed"] == str(SOURCE["is_disputed"])
+
+
+def test_external_ai_source_redacts_direct_identifiers() -> None:
+    source = {**SOURCE, "customer_id": "cus-private", "card_id": "card-private", "device_id": "dev-private"}
+    redacted = _redact_for_llm(source)
+    assert "customer_id" not in redacted
+    assert "card_id" not in redacted
+    assert "device_id" not in redacted
+    assert redacted["transaction_id"] == SOURCE["transaction_id"]

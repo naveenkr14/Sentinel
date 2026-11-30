@@ -1,231 +1,810 @@
 {
-  "status": "demo",
-  "dataset": "local synthetic demo data (not Kaggle metrics)",
-  "split": "time-based 70% train / 15% calibration / 15% held-out test",
-  "threshold": 0.07,
-  "precision": 0.972973,
-  "recall": 0.878049,
-  "f1": 0.923077,
-  "pr_auc": 0.989413,
+  "artifact_path": "C:\\Sentinel\\backend\\artifacts\\sentinel-lgbm-ulb-v2.pkl",
+  "artifact_sha256": "0928ac7020511b7661d7a1d8e32aa9caecc112d568805f80d08cfe5d7592a348",
+  "brier_score": 0.00069476,
+  "calibration": {
+    "calibrated_validation_brier_score": 0.00065803,
+    "calibration_row_count": 39730,
+    "method": "platt_logistic_regression",
+    "raw_validation_brier_score": 0.00071279,
+    "selection": "use only when validation Brier score improves; threshold selection uses the selected probabilities",
+    "used": true
+  },
+  "calibration_row_count": 39730,
+  "class_imbalance_strategy": "scale_pos_weight computed as training legitimate_count / training fraud_count",
   "confusion_matrix": [
     [
-      858,
-      1
+      43544,
+      20
     ],
     [
-      5,
-      36
+      15,
+      39
     ]
   ],
   "cost_table": [
     {
-      "threshold": 0.07,
-      "false_positive_cost": 1.0,
-      "false_negative_cost": 125.0,
-      "total_cost": 126.0
+      "false_negative_cost": 375.0,
+      "false_positive_cost": 20.0,
+      "threshold": 0.05,
+      "total_cost": 395.0
     },
     {
+      "false_negative_cost": 375.0,
+      "false_positive_cost": 17.0,
       "threshold": 0.1,
-      "false_positive_cost": 1.0,
-      "false_negative_cost": 125.0,
-      "total_cost": 126.0
+      "total_cost": 392.0
     },
     {
+      "false_negative_cost": 375.0,
+      "false_positive_cost": 10.0,
       "threshold": 0.3,
-      "false_positive_cost": 1.0,
-      "false_negative_cost": 175.0,
-      "total_cost": 176.0
+      "total_cost": 385.0
     },
     {
+      "false_negative_cost": 1350.0,
+      "false_positive_cost": 0.0,
       "threshold": 0.5,
-      "false_positive_cost": 0.0,
-      "false_negative_cost": 175.0,
-      "total_cost": 175.0
+      "total_cost": 1350.0
     },
     {
-      "threshold": 0.62,
+      "false_negative_cost": 1350.0,
       "false_positive_cost": 0.0,
-      "false_negative_cost": 175.0,
-      "total_cost": 175.0
-    },
-    {
       "threshold": 0.8,
-      "false_positive_cost": 0.0,
-      "false_negative_cost": 200.0,
-      "total_cost": 200.0
+      "total_cost": 1350.0
     },
     {
-      "threshold": 0.9,
+      "false_negative_cost": 1350.0,
       "false_positive_cost": 0.0,
-      "false_negative_cost": 200.0,
-      "total_cost": 200.0
+      "threshold": 0.9,
+      "total_cost": 1350.0
     }
   ],
+  "dataset": "ULB creditcard.csv",
+  "dataset_identifier": "creditcard.csv:150828752 bytes",
+  "dataset_row_count": 284807,
+  "dataset_validation": {
+    "amount_max": 25691.16,
+    "amount_min": 0.0,
+    "amount_negative_count": 0,
+    "column_count": 31,
+    "column_order_valid": true,
+    "columns": [
+      "Time",
+      "V1",
+      "V2",
+      "V3",
+      "V4",
+      "V5",
+      "V6",
+      "V7",
+      "V8",
+      "V9",
+      "V10",
+      "V11",
+      "V12",
+      "V13",
+      "V14",
+      "V15",
+      "V16",
+      "V17",
+      "V18",
+      "V19",
+      "V20",
+      "V21",
+      "V22",
+      "V23",
+      "V24",
+      "V25",
+      "V26",
+      "V27",
+      "V28",
+      "Amount",
+      "Class"
+    ],
+    "dataset_identifier": "creditcard.csv:150828752 bytes",
+    "duplicate_observation_rows": 1854,
+    "duplicate_policy": "retain_exact_duplicates_as_published; keep_duplicate_groups_atomic_across_splits",
+    "duplicate_rows_after_first": 1081,
+    "fraud_count": 492,
+    "infinite_value_count": 0,
+    "invalid_class_values": [],
+    "legitimate_count": 284315,
+    "missing_columns": [],
+    "missing_value_count": 0,
+    "non_numeric_columns": [],
+    "row_count": 284807,
+    "source": "C:\\Sentinel\\data\\creditcard.csv",
+    "time_max": 172792.0,
+    "time_min": 0.0,
+    "unexpected_columns": []
+  },
+  "decision_thresholds": {
+    "block": 0.05,
+    "block_validation_cost": 245.0,
+    "review": 0.01,
+    "review_target_recall": 0.9
+  },
+  "f1": 0.690265,
+  "false_positive_rate": 0.000459,
+  "feature_contract_version": "ulb-v1",
+  "fraud_count": 54,
+  "fraud_counts": {
+    "test": 54,
+    "train": 383,
+    "validation": 55
+  },
+  "legitimate_count": 43564,
+  "legitimate_counts": {
+    "test": 43564,
+    "train": 198267,
+    "validation": 42484
+  },
+  "lightgbm_config": {
+    "colsample_bytree": 0.9,
+    "deterministic": true,
+    "force_col_wise": true,
+    "learning_rate": 0.03,
+    "min_child_samples": 50,
+    "n_estimators": 1000,
+    "n_jobs": -1,
+    "num_leaves": 31,
+    "objective": "binary",
+    "random_state": 7,
+    "reg_alpha": 0.1,
+    "reg_lambda": 1.0,
+    "scale_pos_weight": 445.40449438202245,
+    "subsample": 0.9,
+    "subsample_freq": 1,
+    "verbosity": -1
+  },
+  "model_fit_row_count": 158920,
+  "model_type": "LightGBM LGBMClassifier",
+  "model_version": "sentinel-lgbm-ulb-v2",
+  "pr_auc": 0.727824,
   "pr_curve": [
     {
-      "recall": 1.0,
-      "precision": 0.045556
+      "precision": 0.001238,
+      "recall": 1.0
     },
     {
-      "recall": 1.0,
-      "precision": 0.04675
+      "precision": 0.001271,
+      "recall": 1.0
     },
     {
-      "recall": 1.0,
-      "precision": 0.048009
+      "precision": 0.001306,
+      "recall": 1.0
     },
     {
-      "recall": 1.0,
-      "precision": 0.049338
+      "precision": 0.001343,
+      "recall": 1.0
     },
     {
-      "recall": 1.0,
-      "precision": 0.050743
+      "precision": 0.001381,
+      "recall": 1.0
     },
     {
-      "recall": 1.0,
-      "precision": 0.052229
+      "precision": 0.001396,
+      "recall": 0.981481
     },
     {
-      "recall": 1.0,
-      "precision": 0.053806
+      "precision": 0.001439,
+      "recall": 0.981481
     },
     {
-      "recall": 1.0,
-      "precision": 0.05548
+      "precision": 0.001484,
+      "recall": 0.981481
     },
     {
-      "recall": 1.0,
-      "precision": 0.057263
+      "precision": 0.001533,
+      "recall": 0.981481
     },
     {
-      "recall": 1.0,
-      "precision": 0.059163
+      "precision": 0.001585,
+      "recall": 0.981481
     },
     {
-      "recall": 1.0,
-      "precision": 0.061194
+      "precision": 0.001641,
+      "recall": 0.981481
     },
     {
-      "recall": 1.0,
-      "precision": 0.063369
+      "precision": 0.0017,
+      "recall": 0.981481
     },
     {
-      "recall": 1.0,
-      "precision": 0.065705
+      "precision": 0.001764,
+      "recall": 0.981481
     },
     {
-      "recall": 1.0,
-      "precision": 0.068333
+      "precision": 0.001798,
+      "recall": 0.962963
     },
     {
-      "recall": 1.0,
-      "precision": 0.071057
+      "precision": 0.00187,
+      "recall": 0.962963
     },
     {
-      "recall": 1.0,
-      "precision": 0.074007
+      "precision": 0.001948,
+      "recall": 0.962963
     },
     {
-      "recall": 1.0,
-      "precision": 0.077213
+      "precision": 0.002033,
+      "recall": 0.962963
     },
     {
-      "recall": 1.0,
-      "precision": 0.080709
+      "precision": 0.002126,
+      "recall": 0.962963
     },
     {
-      "recall": 1.0,
-      "precision": 0.084536
+      "precision": 0.002228,
+      "recall": 0.962963
     },
     {
-      "recall": 1.0,
-      "precision": 0.088745
+      "precision": 0.002339,
+      "recall": 0.962963
     },
     {
-      "recall": 1.0,
-      "precision": 0.093394
+      "precision": 0.002463,
+      "recall": 0.962963
     },
     {
-      "recall": 1.0,
-      "precision": 0.098558
+      "precision": 0.002602,
+      "recall": 0.962963
     },
     {
-      "recall": 1.0,
-      "precision": 0.104326
+      "precision": 0.002756,
+      "recall": 0.962963
     },
     {
-      "recall": 1.0,
-      "precision": 0.110811
+      "precision": 0.002873,
+      "recall": 0.944444
     },
     {
-      "recall": 1.0,
-      "precision": 0.118156
+      "precision": 0.003066,
+      "recall": 0.944444
     },
     {
-      "recall": 1.0,
-      "precision": 0.126543
+      "precision": 0.003288,
+      "recall": 0.944444
     },
     {
-      "recall": 1.0,
-      "precision": 0.136667
+      "precision": 0.003473,
+      "recall": 0.925926
     },
     {
-      "recall": 1.0,
-      "precision": 0.148014
+      "precision": 0.003763,
+      "recall": 0.925926
     },
     {
-      "recall": 1.0,
-      "precision": 0.161417
+      "precision": 0.004031,
+      "recall": 0.907407
     },
     {
-      "recall": 1.0,
-      "precision": 0.177489
+      "precision": 0.004349,
+      "recall": 0.888889
     },
     {
-      "recall": 1.0,
-      "precision": 0.197115
+      "precision": 0.004731,
+      "recall": 0.87037
     },
     {
-      "recall": 1.0,
-      "precision": 0.221622
+      "precision": 0.005213,
+      "recall": 0.851852
     },
     {
-      "recall": 1.0,
-      "precision": 0.253086
+      "precision": 0.005966,
+      "recall": 0.851852
     },
     {
-      "recall": 1.0,
-      "precision": 0.294964
+      "precision": 0.006959,
+      "recall": 0.851852
     },
     {
-      "recall": 1.0,
-      "precision": 0.353448
+      "precision": 0.008353,
+      "recall": 0.851852
     },
     {
-      "recall": 1.0,
-      "precision": 0.44086
+      "precision": 0.010419,
+      "recall": 0.851852
     },
     {
-      "recall": 1.0,
-      "precision": 0.585714
+      "precision": 0.013855,
+      "recall": 0.851852
     },
     {
-      "recall": 0.97561,
-      "precision": 0.851064
+      "precision": 0.020693,
+      "recall": 0.851852
     },
     {
-      "recall": 0.585366,
-      "precision": 1.0
+      "precision": 0.039042,
+      "recall": 0.814815
     },
     {
-      "recall": 0.0,
-      "precision": 1.0
+      "precision": 1.0,
+      "recall": 0.0
     }
   ],
-  "cost_assumptions": {
-    "false_negative_cost": 25.0,
-    "false_positive_cost": 1.0,
-    "selection": "minimum calibration cost; metrics reported on later held-out test"
-  }
+  "precision": 0.661017,
+  "random_seed": 7,
+  "recall": 0.722222,
+  "roc_auc": 0.936322,
+  "split": "chronological 70% train / 15% validation / 15% held-out test; exact duplicate groups kept atomic",
+  "split_boundaries": {
+    "train_end": 198650,
+    "validation_end": 241189
+  },
+  "split_strategy": "chronological 70% train / 15% validation / 15% held-out test; exact duplicate groups kept atomic",
+  "status": "trained",
+  "test_metrics": {
+    "brier_score": 0.00069476,
+    "confusion_matrix": [
+      [
+        43544,
+        20
+      ],
+      [
+        15,
+        39
+      ]
+    ],
+    "cost_table": [
+      {
+        "false_negative_cost": 375.0,
+        "false_positive_cost": 20.0,
+        "threshold": 0.05,
+        "total_cost": 395.0
+      },
+      {
+        "false_negative_cost": 375.0,
+        "false_positive_cost": 17.0,
+        "threshold": 0.1,
+        "total_cost": 392.0
+      },
+      {
+        "false_negative_cost": 375.0,
+        "false_positive_cost": 10.0,
+        "threshold": 0.3,
+        "total_cost": 385.0
+      },
+      {
+        "false_negative_cost": 1350.0,
+        "false_positive_cost": 0.0,
+        "threshold": 0.5,
+        "total_cost": 1350.0
+      },
+      {
+        "false_negative_cost": 1350.0,
+        "false_positive_cost": 0.0,
+        "threshold": 0.8,
+        "total_cost": 1350.0
+      },
+      {
+        "false_negative_cost": 1350.0,
+        "false_positive_cost": 0.0,
+        "threshold": 0.9,
+        "total_cost": 1350.0
+      }
+    ],
+    "dataset": "ULB creditcard.csv",
+    "decision_thresholds": {
+      "block": 0.05,
+      "block_validation_cost": 245.0,
+      "review": 0.01,
+      "review_target_recall": 0.9
+    },
+    "f1": 0.690265,
+    "false_positive_rate": 0.000459,
+    "fraud_count": 54,
+    "legitimate_count": 43564,
+    "pr_auc": 0.727824,
+    "pr_curve": [
+      {
+        "precision": 0.001238,
+        "recall": 1.0
+      },
+      {
+        "precision": 0.001271,
+        "recall": 1.0
+      },
+      {
+        "precision": 0.001306,
+        "recall": 1.0
+      },
+      {
+        "precision": 0.001343,
+        "recall": 1.0
+      },
+      {
+        "precision": 0.001381,
+        "recall": 1.0
+      },
+      {
+        "precision": 0.001396,
+        "recall": 0.981481
+      },
+      {
+        "precision": 0.001439,
+        "recall": 0.981481
+      },
+      {
+        "precision": 0.001484,
+        "recall": 0.981481
+      },
+      {
+        "precision": 0.001533,
+        "recall": 0.981481
+      },
+      {
+        "precision": 0.001585,
+        "recall": 0.981481
+      },
+      {
+        "precision": 0.001641,
+        "recall": 0.981481
+      },
+      {
+        "precision": 0.0017,
+        "recall": 0.981481
+      },
+      {
+        "precision": 0.001764,
+        "recall": 0.981481
+      },
+      {
+        "precision": 0.001798,
+        "recall": 0.962963
+      },
+      {
+        "precision": 0.00187,
+        "recall": 0.962963
+      },
+      {
+        "precision": 0.001948,
+        "recall": 0.962963
+      },
+      {
+        "precision": 0.002033,
+        "recall": 0.962963
+      },
+      {
+        "precision": 0.002126,
+        "recall": 0.962963
+      },
+      {
+        "precision": 0.002228,
+        "recall": 0.962963
+      },
+      {
+        "precision": 0.002339,
+        "recall": 0.962963
+      },
+      {
+        "precision": 0.002463,
+        "recall": 0.962963
+      },
+      {
+        "precision": 0.002602,
+        "recall": 0.962963
+      },
+      {
+        "precision": 0.002756,
+        "recall": 0.962963
+      },
+      {
+        "precision": 0.002873,
+        "recall": 0.944444
+      },
+      {
+        "precision": 0.003066,
+        "recall": 0.944444
+      },
+      {
+        "precision": 0.003288,
+        "recall": 0.944444
+      },
+      {
+        "precision": 0.003473,
+        "recall": 0.925926
+      },
+      {
+        "precision": 0.003763,
+        "recall": 0.925926
+      },
+      {
+        "precision": 0.004031,
+        "recall": 0.907407
+      },
+      {
+        "precision": 0.004349,
+        "recall": 0.888889
+      },
+      {
+        "precision": 0.004731,
+        "recall": 0.87037
+      },
+      {
+        "precision": 0.005213,
+        "recall": 0.851852
+      },
+      {
+        "precision": 0.005966,
+        "recall": 0.851852
+      },
+      {
+        "precision": 0.006959,
+        "recall": 0.851852
+      },
+      {
+        "precision": 0.008353,
+        "recall": 0.851852
+      },
+      {
+        "precision": 0.010419,
+        "recall": 0.851852
+      },
+      {
+        "precision": 0.013855,
+        "recall": 0.851852
+      },
+      {
+        "precision": 0.020693,
+        "recall": 0.851852
+      },
+      {
+        "precision": 0.039042,
+        "recall": 0.814815
+      },
+      {
+        "precision": 1.0,
+        "recall": 0.0
+      }
+    ],
+    "precision": 0.661017,
+    "recall": 0.722222,
+    "roc_auc": 0.936322,
+    "split": "held-out test",
+    "status": "trained",
+    "threshold": 0.05,
+    "true_positive_rate": 0.722222
+  },
+  "test_row_count": 43618,
+  "threshold": 0.05,
+  "threshold_selection": "highest validation threshold meeting the review recall target; block minimizes validation expected cost above review",
+  "training_row_count": 198650,
+  "training_scale_pos_weight": 445.40449438202245,
+  "training_timestamp": "2026-09-04T12:33:48.437667Z",
+  "true_positive_rate": 0.722222,
+  "validation_metrics": {
+    "brier_score": 0.00065803,
+    "confusion_matrix": [
+      [
+        42464,
+        20
+      ],
+      [
+        9,
+        46
+      ]
+    ],
+    "cost_table": [
+      {
+        "false_negative_cost": 225.0,
+        "false_positive_cost": 20.0,
+        "threshold": 0.05,
+        "total_cost": 245.0
+      },
+      {
+        "false_negative_cost": 300.0,
+        "false_positive_cost": 20.0,
+        "threshold": 0.1,
+        "total_cost": 320.0
+      },
+      {
+        "false_negative_cost": 300.0,
+        "false_positive_cost": 7.0,
+        "threshold": 0.3,
+        "total_cost": 307.0
+      },
+      {
+        "false_negative_cost": 1375.0,
+        "false_positive_cost": 0.0,
+        "threshold": 0.5,
+        "total_cost": 1375.0
+      },
+      {
+        "false_negative_cost": 1375.0,
+        "false_positive_cost": 0.0,
+        "threshold": 0.8,
+        "total_cost": 1375.0
+      },
+      {
+        "false_negative_cost": 1375.0,
+        "false_positive_cost": 0.0,
+        "threshold": 0.9,
+        "total_cost": 1375.0
+      }
+    ],
+    "dataset": "ULB creditcard.csv",
+    "decision_thresholds": {
+      "block": 0.05,
+      "block_validation_cost": 245.0,
+      "review": 0.01,
+      "review_target_recall": 0.9
+    },
+    "f1": 0.760331,
+    "false_positive_rate": 0.000471,
+    "fraud_count": 55,
+    "legitimate_count": 42484,
+    "pr_auc": 0.835123,
+    "pr_curve": [
+      {
+        "precision": 0.001293,
+        "recall": 1.0
+      },
+      {
+        "precision": 0.001327,
+        "recall": 1.0
+      },
+      {
+        "precision": 0.001363,
+        "recall": 1.0
+      },
+      {
+        "precision": 0.001401,
+        "recall": 1.0
+      },
+      {
+        "precision": 0.001415,
+        "recall": 0.981818
+      },
+      {
+        "precision": 0.001457,
+        "recall": 0.981818
+      },
+      {
+        "precision": 0.001501,
+        "recall": 0.981818
+      },
+      {
+        "precision": 0.001549,
+        "recall": 0.981818
+      },
+      {
+        "precision": 0.001571,
+        "recall": 0.963636
+      },
+      {
+        "precision": 0.001625,
+        "recall": 0.963636
+      },
+      {
+        "precision": 0.001681,
+        "recall": 0.963636
+      },
+      {
+        "precision": 0.00174,
+        "recall": 0.963636
+      },
+      {
+        "precision": 0.001804,
+        "recall": 0.963636
+      },
+      {
+        "precision": 0.001873,
+        "recall": 0.963636
+      },
+      {
+        "precision": 0.001947,
+        "recall": 0.963636
+      },
+      {
+        "precision": 0.002028,
+        "recall": 0.963636
+      },
+      {
+        "precision": 0.002116,
+        "recall": 0.963636
+      },
+      {
+        "precision": 0.002212,
+        "recall": 0.963636
+      },
+      {
+        "precision": 0.002318,
+        "recall": 0.963636
+      },
+      {
+        "precision": 0.002388,
+        "recall": 0.945455
+      },
+      {
+        "precision": 0.00252,
+        "recall": 0.945455
+      },
+      {
+        "precision": 0.002667,
+        "recall": 0.945455
+      },
+      {
+        "precision": 0.002825,
+        "recall": 0.945455
+      },
+      {
+        "precision": 0.003008,
+        "recall": 0.945455
+      },
+      {
+        "precision": 0.00321,
+        "recall": 0.945455
+      },
+      {
+        "precision": 0.00344,
+        "recall": 0.945455
+      },
+      {
+        "precision": 0.003704,
+        "recall": 0.945455
+      },
+      {
+        "precision": 0.00401,
+        "recall": 0.945455
+      },
+      {
+        "precision": 0.004376,
+        "recall": 0.945455
+      },
+      {
+        "precision": 0.004721,
+        "recall": 0.927273
+      },
+      {
+        "precision": 0.005245,
+        "recall": 0.927273
+      },
+      {
+        "precision": 0.005914,
+        "recall": 0.927273
+      },
+      {
+        "precision": 0.006634,
+        "recall": 0.909091
+      },
+      {
+        "precision": 0.007736,
+        "recall": 0.909091
+      },
+      {
+        "precision": 0.00929,
+        "recall": 0.909091
+      },
+      {
+        "precision": 0.01166,
+        "recall": 0.909091
+      },
+      {
+        "precision": 0.015571,
+        "recall": 0.909091
+      },
+      {
+        "precision": 0.022865,
+        "recall": 0.890909
+      },
+      {
+        "precision": 0.045624,
+        "recall": 0.890909
+      },
+      {
+        "precision": 1.0,
+        "recall": 0.0
+      }
+    ],
+    "precision": 0.69697,
+    "recall": 0.836364,
+    "roc_auc": 0.949192,
+    "split": "validation",
+    "status": "trained",
+    "threshold": 0.05,
+    "true_positive_rate": 0.836364
+  },
+  "validation_row_count": 42539
 }

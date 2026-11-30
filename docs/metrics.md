@@ -1,29 +1,25 @@
-# Sentinel held-out metrics
+# Sentinel real-model evaluation
 
-- Dataset: **local synthetic demo data (not Kaggle metrics)**
-- Split: **time-based 70% train / 15% calibration / 15% held-out test**
-- Selected threshold: **0.0700** (minimum calibration cost)
+- Model version: **sentinel-lgbm-ulb-v2**
+- Dataset: **ULB creditcard.csv** (284807 rows)
+- Duplicate policy: **retain_exact_duplicates_as_published; keep_duplicate_groups_atomic_across_splits** (1081 duplicate rows after first occurrence)
+- Split: **chronological 70% train / 15% validation / 15% held-out test; exact duplicate groups kept atomic**
+- Decision thresholds: review **0.0100**, block **0.0500**
 
-| Precision | Recall | F1 | PR-AUC |
-|---:|---:|---:|---:|
-| 0.9730 | 0.8780 | 0.9231 | 0.9894 |
+## Validation metrics
 
-## Confusion matrix
+| ROC-AUC | PR-AUC | Precision | Recall | F1 | FPR | TPR |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0.9492 | 0.8351 | 0.6970 | 0.8364 | 0.7603 | 0.0005 | 0.8364 |
 
-Rows are actual [non-fraud, fraud]; columns are predicted [non-fraud, fraud].
+## Held-out test metrics
 
-`[[858, 1], [5, 36]]`
+| ROC-AUC | PR-AUC | Precision | Recall | F1 | FPR | TPR |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0.9363 | 0.7278 | 0.6610 | 0.7222 | 0.6903 | 0.0005 | 0.7222 |
 
-## Cost table
+Rows in the confusion matrix are actual [legitimate, fraud]; columns are predicted [legitimate, fraud].
+Validation confusion matrix: `[[42464, 20], [9, 46]]`
+Test confusion matrix: `[[43544, 20], [15, 39]]`
 
-| Threshold | False-positive cost | False-negative cost | Total cost |
-|---:|---:|---:|---:|
-| 0.0700 | 1 | 125 | 126 |
-| 0.1000 | 1 | 125 | 126 |
-| 0.3000 | 1 | 175 | 176 |
-| 0.5000 | 0 | 175 | 175 |
-| 0.6200 | 0 | 175 | 175 |
-| 0.8000 | 0 | 200 | 200 |
-| 0.9000 | 0 | 200 | 200 |
-
-Cost assumptions are explicit in `backend/app/config.py`: false negative = 25, false positive = 1.
+The model uses `scale_pos_weight = training legitimate count / training fraud count`; threshold selection minimizes the configured validation cost above the review threshold.

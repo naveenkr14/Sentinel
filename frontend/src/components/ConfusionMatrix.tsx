@@ -1,4 +1,5 @@
 export default function ConfusionMatrix({ matrix }: { matrix: number[][] | null }) {
-  const values = matrix ?? [[0, 0], [0, 0]];
+  if (!matrix) return <div className="card matrix-card"><div className="panel-heading"><span className="panel-title">Confusion matrix</span><span className="panel-kicker">actual × predicted</span></div><div className="empty">No evaluated model metrics are available.</div></div>;
+  const values = matrix;
   return <div className="card matrix-card"><div className="panel-heading"><span className="panel-title">Confusion matrix</span><span className="panel-kicker">actual × predicted</span></div><div className="matrix"><div /><div className="matrix-label">ALLOW</div><div className="matrix-label">FLAG</div><div className="matrix-label">Non-fraud</div><div className="matrix-cell"><strong>{values[0]?.[0] ?? 0}</strong><span>true negative</span></div><div className="matrix-cell fraud"><strong>{values[0]?.[1] ?? 0}</strong><span>false positive</span></div><div className="matrix-label">Fraud</div><div className="matrix-cell fraud"><strong>{values[1]?.[0] ?? 0}</strong><span>false negative</span></div><div className="matrix-cell fraud"><strong>{values[1]?.[1] ?? 0}</strong><span>true positive</span></div></div></div>;
 }

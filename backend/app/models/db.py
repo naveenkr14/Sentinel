@@ -1,55 +1,441 @@
-"""Small SQLite persistence layer with no external database service."""
+"""SQLite persistence for scored transactions and evidence drafts."""
 
 from __future__ import annotations
 
 import json
 import sqlite3
+import uuid
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from app.config import DATABASE_PATH
-from app.models.schemas import EvidencePacket, StoredEvidence
+from app.models.schemas import EvidencePacket, ScoreResponse, StoredEvidence, StoredTransaction, Transaction
 
 
-def init_db(path: Path = DATABASE_PATH) -> None:
-    """Create the evidence table if it does not exist."""
+class DatabaseError(RuntimeError):
+    """Raised when durable application state cannot be read or written."""
 
-    with sqlite3.connect(path) as connection:
-        connection.execute(
-            """
-            CREATE TABLE IF NOT EXISTS evidence_drafts (
-                case_id TEXT PRIMARY KEY,
-                payload TEXT NOT NULL,
-                created_at TEXT NOT NULL
-            )
-            """
+
+def _path(path: Path | None) -> Path:
+    return path or DATABASE_PATH
+
+
+def _connect(path: Path | None) -> sqlite3.Connection:
+    resolved = _path(path)
+    try:
+        resolved.parent.mkdir(parents=True, exist_ok=True)
+        connection = sqlite3.connect(resolved, timeout=5)
+        connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA foreign_keys = ON")
+        return connection
+    except sqlite3.Error as exc:
+        raise DatabaseError("database connection failed") from exc
+
+
+def _migration_001_base(connection: sqlite3.Connection) -> None:
+    """Create the original Sentinel persistence tables additively."""
+
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS transactions (
+            transaction_id TEXT PRIMARY KEY,
+            transaction_payload TEXT NOT NULL,
+            model_probability REAL NOT NULL,
+            risk_score REAL NOT NULL,
+            decision TEXT NOT NULL,
+            model_version TEXT,
+            rule_results TEXT NOT NULL,
+            score_payload TEXT NOT NULL,
+            evidence_case_id TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
         )
+        """
+    )
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS evidence_drafts (
+            case_id TEXT PRIMARY KEY,
+            transaction_id TEXT,
+            payload TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        )
+        """
+    )
+    evidence_columns = {row[1] for row in connection.execute("PRAGMA table_info(evidence_drafts)")}
+    if "transaction_id" not in evidence_columns:
+        connection.execute("ALTER TABLE evidence_drafts ADD COLUMN transaction_id TEXT")
+    connection.execute("CREATE INDEX IF NOT EXISTS idx_transactions_created_at ON transactions(created_at)")
+    connection.execute("CREATE INDEX IF NOT EXISTS idx_evidence_transaction_id ON evidence_drafts(transaction_id)")
 
 
-def save_evidence(packet: EvidencePacket, path: Path = DATABASE_PATH) -> StoredEvidence:
-    """Upsert a packet and return the stored representation."""
+def _migration_002_users(connection: sqlite3.Connection) -> None:
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT NOT NULL COLLATE NOCASE UNIQUE,
+            password_hash TEXT NOT NULL,
+            role TEXT NOT NULL CHECK (role IN ('ANALYST', 'ADMIN')),
+            status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'DISABLED')),
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            last_login_at TEXT
+        )
+        """
+    )
+    connection.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_nocase ON users(username COLLATE NOCASE)")
+
+
+def _migration_003_sessions(connection: sqlite3.Connection) -> None:
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS sessions (
+            id TEXT PRIMARY KEY,
+            token_hash TEXT NOT NULL UNIQUE,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            created_at TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            last_seen_at TEXT NOT NULL,
+            revoked_at TEXT
+        )
+        """
+    )
+    connection.execute("CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id)")
+    connection.execute("CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions(expires_at)")
+
+
+_MIGRATIONS: tuple[tuple[int, str, Any], ...] = (
+    (1, "base", _migration_001_base),
+    (2, "users", _migration_002_users),
+    (3, "sessions", _migration_003_sessions),
+)
+
+
+def init_db(path: Path | None = None) -> None:
+    """Apply deterministic, additive, idempotent SQLite migrations."""
+
+    try:
+        with _connect(path) as connection:
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS schema_migrations (
+                    version INTEGER PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    applied_at TEXT NOT NULL
+                )
+                """
+            )
+            applied = {int(row[0]) for row in connection.execute("SELECT version FROM schema_migrations")}
+            for version, name, migration in _MIGRATIONS:
+                if version in applied:
+                    continue
+                migration(connection)
+                connection.execute(
+                    "INSERT INTO schema_migrations(version, name, applied_at) VALUES (?, ?, ?)",
+                    (version, name, datetime.now(UTC).isoformat()),
+                )
+    except sqlite3.Error as exc:
+        raise DatabaseError("database migration failed") from exc
+
+
+def save_transaction(transaction: Transaction, score: ScoreResponse, path: Path | None = None) -> StoredTransaction:
+    """Insert or update one authoritative transaction score without losing its first creation time."""
+
+    init_db(path)
+    now = datetime.now(UTC).isoformat()
+    try:
+        with _connect(path) as connection:
+            connection.execute(
+                """
+                INSERT INTO transactions(
+                    transaction_id, transaction_payload, model_probability, risk_score,
+                    decision, model_version, rule_results, score_payload,
+                    evidence_case_id, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
+                ON CONFLICT(transaction_id) DO UPDATE SET
+                    transaction_payload = excluded.transaction_payload,
+                    model_probability = excluded.model_probability,
+                    risk_score = excluded.risk_score,
+                    decision = excluded.decision,
+                    model_version = excluded.model_version,
+                    rule_results = excluded.rule_results,
+                    score_payload = excluded.score_payload,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    transaction.transaction_id,
+                    transaction.model_dump_json(),
+                    score.model_probability,
+                    score.risk_score,
+                    score.decision,
+                    score.model_version,
+                    score.rules.model_dump_json(),
+                    score.model_dump_json(),
+                    now,
+                    now,
+                ),
+            )
+        stored = get_transaction(transaction.transaction_id, path)
+        if stored is None:
+            raise DatabaseError("transaction was not available after save")
+        return stored
+    except sqlite3.Error as exc:
+        raise DatabaseError("transaction save failed") from exc
+
+
+def get_transaction(transaction_id: str, path: Path | None = None) -> StoredTransaction | None:
+    """Retrieve one persisted transaction and its authoritative score."""
+
+    init_db(path)
+    try:
+        with _connect(path) as connection:
+            row = connection.execute(
+                "SELECT transaction_payload, score_payload, evidence_case_id, created_at, updated_at FROM transactions WHERE transaction_id = ?",
+                (transaction_id,),
+            ).fetchone()
+    except sqlite3.Error as exc:
+        raise DatabaseError("transaction retrieval failed") from exc
+    if row is None:
+        return None
+    return StoredTransaction(
+        transaction=Transaction.model_validate(json.loads(row[0])),
+        score=ScoreResponse.model_validate(json.loads(row[1])),
+        evidence_reference=row[2],
+        created_at=datetime.fromisoformat(row[3]),
+        updated_at=datetime.fromisoformat(row[4]),
+    )
+
+
+def list_transactions(path: Path | None = None) -> list[StoredTransaction]:
+    """Return persisted transactions newest first for the analyst queue."""
+
+    init_db(path)
+    try:
+        with _connect(path) as connection:
+            rows = connection.execute(
+                "SELECT transaction_payload, score_payload, evidence_case_id, created_at, updated_at FROM transactions ORDER BY created_at DESC, transaction_id"
+            ).fetchall()
+    except sqlite3.Error as exc:
+        raise DatabaseError("transaction listing failed") from exc
+    return [
+        StoredTransaction(
+            transaction=Transaction.model_validate(json.loads(row[0])),
+            score=ScoreResponse.model_validate(json.loads(row[1])),
+            evidence_reference=row[2],
+            created_at=datetime.fromisoformat(row[3]),
+            updated_at=datetime.fromisoformat(row[4]),
+        )
+        for row in rows
+    ]
+
+
+def list_transaction_inputs(path: Path | None = None) -> list[Transaction]:
+    """Return persisted transaction inputs in event-time order for deterministic rules."""
+
+    records = list_transactions(path)
+    return sorted((record.transaction for record in records), key=lambda item: item.timestamp)
+
+
+def link_evidence(transaction_id: str, case_id: str, path: Path | None = None) -> None:
+    """Associate a stored evidence draft with its source transaction."""
+
+    init_db(path)
+    try:
+        with _connect(path) as connection:
+            connection.execute(
+                "UPDATE transactions SET evidence_case_id = ?, updated_at = ? WHERE transaction_id = ?",
+                (case_id, datetime.now(UTC).isoformat(), transaction_id),
+            )
+    except sqlite3.Error as exc:
+        raise DatabaseError("evidence association failed") from exc
+
+
+def save_evidence(packet: EvidencePacket, path: Path | None = None) -> StoredEvidence:
+    """Upsert a packet while preserving the source transaction ID explicitly."""
 
     init_db(path)
     created_at = datetime.now(UTC)
-    with sqlite3.connect(path) as connection:
-        connection.execute(
-            "INSERT OR REPLACE INTO evidence_drafts(case_id, payload, created_at) VALUES (?, ?, ?)",
-            (packet.case_id, packet.model_dump_json(), created_at.isoformat()),
-        )
+    try:
+        with _connect(path) as connection:
+            connection.execute(
+                """
+                INSERT INTO evidence_drafts(case_id, transaction_id, payload, created_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(case_id) DO UPDATE SET
+                    transaction_id = excluded.transaction_id,
+                    payload = excluded.payload,
+                    created_at = excluded.created_at
+                """,
+                (packet.case_id, packet.case_id, packet.model_dump_json(), created_at.isoformat()),
+            )
+    except sqlite3.Error as exc:
+        raise DatabaseError("evidence save failed") from exc
     return StoredEvidence(packet=packet, created_at=created_at)
 
 
-def get_evidence(case_id: str, path: Path = DATABASE_PATH) -> StoredEvidence | None:
-    """Retrieve one evidence packet by case ID."""
+def get_evidence(case_id: str, path: Path | None = None) -> StoredEvidence | None:
+    """Retrieve one evidence packet from SQLite."""
 
     init_db(path)
-    with sqlite3.connect(path) as connection:
-        row = connection.execute(
-            "SELECT payload, created_at FROM evidence_drafts WHERE case_id = ?", (case_id,)
-        ).fetchone()
+    try:
+        with _connect(path) as connection:
+            row = connection.execute(
+                "SELECT payload, created_at FROM evidence_drafts WHERE case_id = ?", (case_id,)
+            ).fetchone()
+    except sqlite3.Error as exc:
+        raise DatabaseError("evidence retrieval failed") from exc
     if row is None:
         return None
     return StoredEvidence(
         packet=EvidencePacket.model_validate(json.loads(row[0])),
         created_at=datetime.fromisoformat(row[1]),
     )
+
+
+def create_user(
+    username: str,
+    password_hash: str,
+    role: str,
+    status: str = "ACTIVE",
+    path: Path | None = None,
+) -> dict[str, object]:
+    """Persist a user without ever accepting or storing a plaintext password."""
+
+    init_db(path)
+    now = datetime.now(UTC).isoformat()
+    try:
+        with _connect(path) as connection:
+            cursor = connection.execute(
+                """
+                INSERT INTO users(username, password_hash, role, status, created_at, updated_at, last_login_at)
+                VALUES (?, ?, ?, ?, ?, ?, NULL)
+                """,
+                (username.strip().lower(), password_hash, role, status, now, now),
+            )
+            user_id = int(cursor.lastrowid)
+    except sqlite3.IntegrityError as exc:
+        raise DatabaseError("username already exists or user data is invalid") from exc
+    except sqlite3.Error as exc:
+        raise DatabaseError("user creation failed") from exc
+    user = get_user_by_id(user_id, path)
+    if user is None:
+        raise DatabaseError("user was not available after creation")
+    return user
+
+
+def get_user_by_username(username: str, path: Path | None = None) -> dict[str, object] | None:
+    """Retrieve one internal user record for credential verification."""
+
+    init_db(path)
+    try:
+        with _connect(path) as connection:
+            row = connection.execute("SELECT * FROM users WHERE username = ?", (username.strip().lower(),)).fetchone()
+    except sqlite3.Error as exc:
+        raise DatabaseError("user lookup failed") from exc
+    return dict(row) if row is not None else None
+
+
+def get_user_by_id(user_id: int, path: Path | None = None) -> dict[str, object] | None:
+    """Retrieve one internal user record by primary key."""
+
+    init_db(path)
+    try:
+        with _connect(path) as connection:
+            row = connection.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+    except sqlite3.Error as exc:
+        raise DatabaseError("user lookup failed") from exc
+    return dict(row) if row is not None else None
+
+
+def update_last_login(user_id: int, path: Path | None = None) -> None:
+    """Record successful authentication without logging authentication data."""
+
+    init_db(path)
+    try:
+        with _connect(path) as connection:
+            now = datetime.now(UTC).isoformat()
+            connection.execute("UPDATE users SET last_login_at = ?, updated_at = ? WHERE id = ?", (now, now, user_id))
+    except sqlite3.Error as exc:
+        raise DatabaseError("login timestamp update failed") from exc
+
+
+def create_session(
+    user_id: int,
+    token_hash: str,
+    created_at: datetime,
+    expires_at: datetime,
+    path: Path | None = None,
+) -> str:
+    """Persist a session identifier and token hash, never the raw cookie token."""
+
+    init_db(path)
+    session_id = uuid.uuid4().hex
+    try:
+        with _connect(path) as connection:
+            connection.execute(
+                """
+                INSERT INTO sessions(id, token_hash, user_id, created_at, expires_at, last_seen_at, revoked_at)
+                VALUES (?, ?, ?, ?, ?, ?, NULL)
+                """,
+                (session_id, token_hash, user_id, created_at.isoformat(), expires_at.isoformat(), created_at.isoformat()),
+            )
+    except sqlite3.Error as exc:
+        raise DatabaseError("session creation failed") from exc
+    return session_id
+
+
+def get_session_with_user(token_hash: str, path: Path | None = None) -> dict[str, object] | None:
+    """Load a session and its user using only the hashed cookie token."""
+
+    init_db(path)
+    try:
+        with _connect(path) as connection:
+            row = connection.execute(
+                """
+                SELECT s.id, s.token_hash, s.user_id, s.created_at, s.expires_at,
+                       s.last_seen_at, s.revoked_at, u.username, u.role, u.status
+                FROM sessions AS s
+                JOIN users AS u ON u.id = s.user_id
+                WHERE s.token_hash = ?
+                """,
+                (token_hash,),
+            ).fetchone()
+    except sqlite3.Error as exc:
+        raise DatabaseError("session lookup failed") from exc
+    return dict(row) if row is not None else None
+
+
+def touch_session(session_id: str, last_seen_at: datetime, path: Path | None = None) -> None:
+    """Update idle-expiration activity for a validated session."""
+
+    init_db(path)
+    try:
+        with _connect(path) as connection:
+            connection.execute("UPDATE sessions SET last_seen_at = ? WHERE id = ? AND revoked_at IS NULL", (last_seen_at.isoformat(), session_id))
+    except sqlite3.Error as exc:
+        raise DatabaseError("session activity update failed") from exc
+
+
+def revoke_session(token_hash: str, path: Path | None = None) -> None:
+    """Revoke a session by its persisted token hash."""
+
+    init_db(path)
+    try:
+        with _connect(path) as connection:
+            connection.execute("UPDATE sessions SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL", (datetime.now(UTC).isoformat(), token_hash))
+    except sqlite3.Error as exc:
+        raise DatabaseError("session revocation failed") from exc
+
+
+def list_schema_migrations(path: Path | None = None) -> list[dict[str, object]]:
+    """Return applied migration metadata for diagnostics and tests."""
+
+    init_db(path)
+    try:
+        with _connect(path) as connection:
+            rows = connection.execute("SELECT version, name, applied_at FROM schema_migrations ORDER BY version").fetchall()
+    except sqlite3.Error as exc:
+        raise DatabaseError("migration history lookup failed") from exc
+    return [dict(row) for row in rows]
