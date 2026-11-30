@@ -20,7 +20,7 @@ login_limiter = LoginRateLimiter(config.LOGIN_RATE_LIMIT_MAX_ATTEMPTS, config.LO
 
 def _public_user(user: dict[str, object] | AuthenticatedUser) -> PublicUser:
     if isinstance(user, AuthenticatedUser):
-        return PublicUser(id=user.id, username=user.username, role=user.role, status=user.status, preview=user.preview, demo=config.DEMO_DATA)
+        return PublicUser(id=user.id, username=user.username, role=user.role, status=user.status, preview=user.preview, demo=config.DEMO_DATA, read_only=config.HOSTED_DEMO)
     return PublicUser(id=int(user["id"]), username=str(user["username"]), role=user["role"], status=user["status"])
 
 

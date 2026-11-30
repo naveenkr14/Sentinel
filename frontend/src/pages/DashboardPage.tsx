@@ -1,4 +1,5 @@
 import { displayText } from "../lib/display";
+import { useAuth } from "../auth/AuthContext";
 import { useCallback, useEffect, useState } from "react";
 import { getQueue, getModelMetadata, getReadiness, type Score, type ModelMetadata, type ReadinessResponse } from "../lib/api";
 import Icon from "../components/Icon";
@@ -65,6 +66,7 @@ function SystemStatus({ readiness, meta }: { readiness: ReadinessResponse | null
 }
 
 export default function DashboardPage({ onScore, onOpenQueue }: DashboardProps) {
+  const { user } = useAuth();
   const toast = useToast();
   const [queue, setQueue] = useState<Score[] | null>(null);
   const [meta, setMeta] = useState<ModelMetadata | null>(null);
@@ -170,14 +172,14 @@ export default function DashboardPage({ onScore, onOpenQueue }: DashboardProps) 
         </section>
 
         <div className="dashboard-rail">
-          <section className="card" aria-labelledby="score-title">
+          {!user?.read_only && <section className="card" aria-labelledby="score-title">
             <div className="panel-heading">
               <h2 className="panel-title" id="score-title">Score a transaction</h2>
             </div>
             <div className="dashboard-panel-body">
               <ScoreTransactionForm onScored={handleScored} />
             </div>
-          </section>
+          </section>}
           <SystemStatus readiness={readiness} meta={meta} />
         </div>
       </div>

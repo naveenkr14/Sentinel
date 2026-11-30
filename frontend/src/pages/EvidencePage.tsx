@@ -65,7 +65,7 @@ export default function EvidencePage({ row }: { row: Score | null }) {
         }
       }
       // Generate new evidence (requires is_disputed)
-      if (version !== requestVersion.current || !txn.transaction.is_disputed) {
+      if (version !== requestVersion.current || !txn.transaction.is_disputed || user?.read_only) {
         // Show the viewer without evidence — analyst can see the transaction
         return;
       }
@@ -78,7 +78,7 @@ export default function EvidencePage({ row }: { row: Score | null }) {
     } finally {
       if (version === requestVersion.current) setLoading(false);
     }
-  }, [toast]);
+  }, [toast, user?.read_only]);
 
   useEffect(() => {
     if (selectedId) { void loadEvidence(selectedId); }
@@ -171,7 +171,7 @@ export default function EvidencePage({ row }: { row: Score | null }) {
           evidence={evidence}
           loading={loading}
           record={record}
-          onRegenerate={selectedId ? () => void loadEvidence(selectedId, true) : undefined}
+          onRegenerate={selectedId && !user?.read_only ? () => void loadEvidence(selectedId, true) : undefined}
         />
       </div>
     </>

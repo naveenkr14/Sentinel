@@ -39,6 +39,8 @@ def _authentication_required() -> HTTPException:
 
 def require_authenticated_user(request: Request) -> AuthenticatedUser:
     """Allow the local preview identity or require a valid session."""
+    if config.HOSTED_DEMO and request.method in {"GET", "HEAD"}:
+        return AuthenticatedUser(id=0, username="Hosted demo", role="ANALYST", status="ACTIVE", preview=True)
     if is_local_preview(request):
         return AuthenticatedUser(id=0, username="Local Preview", role="ANALYST", status="ACTIVE", preview=True)
     return require_session_user(request)

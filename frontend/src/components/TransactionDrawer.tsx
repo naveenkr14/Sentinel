@@ -1,4 +1,5 @@
 import { displayText, fieldLabel } from "../lib/display";
+import { useAuth } from "../auth/AuthContext";
 import Icon, { type IconName } from "./Icon";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
@@ -29,6 +30,7 @@ const DIRECTION_COLORS: Record<string, string> = {
 };
 
 export default function TransactionDrawer({ record, onClose, onEvidence }: TransactionDrawerProps) {
+  const { user } = useAuth();
   const toast = useToast();
   const [generatingEvidence, setGeneratingEvidence] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -273,7 +275,10 @@ export default function TransactionDrawer({ record, onClose, onEvidence }: Trans
 
             {/* Footer */}
             <div className="drawer-footer">
-              {score?.decision !== "ALLOW" && txn?.is_disputed && (
+              {user?.read_only && record?.evidence_reference && score && (
+                <button className="btn btn-primary" onClick={() => onEvidence(score)}>View evidence draft</button>
+              )}
+              {!user?.read_only && score?.decision !== "ALLOW" && txn?.is_disputed && (
                 <button
                   className="btn btn-primary"
                   onClick={() => void handleEvidence()}
@@ -283,7 +288,7 @@ export default function TransactionDrawer({ record, onClose, onEvidence }: Trans
                   {generatingEvidence ? "Generating…" : "Generate evidence draft"}
                 </button>
               )}
-              {score?.decision !== "ALLOW" && !txn?.is_disputed && (
+              {!user?.read_only && score?.decision !== "ALLOW" && !txn?.is_disputed && (
                 <span style={{ fontSize: 11, color: "var(--text-muted)", alignSelf: "center" }}>
                   Mark transaction as disputed to generate evidence.
                 </span>

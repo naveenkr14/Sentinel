@@ -91,6 +91,7 @@ def settings(user: AuthenticatedUser = Depends(require_authenticated_user)) -> d
     return {
         "workspace": "synthetic" if config.DEMO_DATA else "live",
         "preview": user.preview,
+        "read_only": config.HOSTED_DEMO,
         "role": user.role,
         "security": {
             "absolute_timeout_seconds": config.SESSION_ABSOLUTE_SECONDS,

@@ -97,7 +97,7 @@ export default function SettingsPage() {
         <SettingsPanel title="Workspace" icon="settings" loading={initialLoad} details={[
           ["Data source", settings && (settings.workspace === "synthetic" ? "Synthetic payment scenarios" : "Live transactions")],
           ["Database", readiness && (readiness.checks.database?.status === "ok" ? "Connected" : "Unavailable")],
-          ["Access mode", settings && (settings.preview ? "Local preview" : "Authenticated session")],
+          ["Access mode", settings && (settings.read_only ? "Read-only public demo" : settings.preview ? "Local preview" : "Authenticated session")],
           ["Current role", settings && (settings.role === "ADMIN" ? "Administrator" : "Analyst")],
         ]} />
         <SettingsPanel title="Scoring and review" icon="modelEvaluation" loading={initialLoad} details={[

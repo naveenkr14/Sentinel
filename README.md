@@ -44,6 +44,12 @@ npm --prefix frontend run dev
 
 Open the [Sentinel dashboard](http://127.0.0.1:5174/). To try scoring, choose a fictional payment under **Synthetic example** and click **Score transaction**.
 
+## Share a demo on Render
+
+The hosted demo lets visitors browse the fictional payments, evidence drafts, and metrics. It uses example data and is read-only.
+
+[Deploy to Render](https://render.com/deploy?repo=https://github.com/naveenkr14/Sentinel)
+
 ## Train on payment data
 
 Download `creditcard.csv` and save it as `data/creditcard.csv`. [Credit Card Fraud Detection dataset on Kaggle](https://www.kaggle.com/datasets/mlg-ulb/creditcardfraud)

@@ -29,6 +29,7 @@ class PublicUser(BaseModel):
     status: UserStatus
     preview: bool = False
     demo: bool = False
+    read_only: bool = False
 
 
 class AuthLoginResponse(BaseModel):

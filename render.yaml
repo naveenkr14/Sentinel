@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: sentinel-fraud-demo
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/v1/system/readiness
+    envVars:
+      - key: SENTINEL_HOSTED_DEMO
+        value: "1"

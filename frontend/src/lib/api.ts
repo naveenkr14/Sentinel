@@ -13,6 +13,7 @@ export type PublicUser = {
   status: UserStatus;
   preview?: boolean;
   demo?: boolean;
+  read_only?: boolean;
 };
 
 export type Score = {
@@ -117,6 +118,7 @@ export type ReadinessResponse = {
 export type WorkspaceSettings = {
   workspace: "synthetic" | "live";
   preview: boolean;
+  read_only?: boolean;
   role: UserRole;
   security: {
     absolute_timeout_seconds: number;

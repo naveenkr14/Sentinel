@@ -16,9 +16,10 @@ MODEL_METADATA_PATH = Path(
 METRICS_PATH = Path(os.getenv("SENTINEL_METRICS_PATH", str(PROJECT_DIR / "docs" / "metrics.json")))
 METRICS_MARKDOWN_PATH = Path(os.getenv("SENTINEL_METRICS_MARKDOWN_PATH", str(PROJECT_DIR / "docs" / "metrics.md")))
 LOCAL_PREVIEW = os.getenv("SENTINEL_LOCAL_PREVIEW") == "1"
-DEMO_DATA = LOCAL_PREVIEW and os.getenv("SENTINEL_DEMO_DATA") == "1"
+HOSTED_DEMO = os.getenv("SENTINEL_HOSTED_DEMO") == "1"
+DEMO_DATA = HOSTED_DEMO or (LOCAL_PREVIEW and os.getenv("SENTINEL_DEMO_DATA") == "1")
 DATABASE_PATH = (
-    PROJECT_DIR / "sentinel-preview.sqlite3"
+    PROJECT_DIR / ("sentinel-hosted-demo.sqlite3" if HOSTED_DEMO else "sentinel-preview.sqlite3")
     if DEMO_DATA else Path(os.getenv("SENTINEL_DATABASE_PATH", str(PROJECT_DIR / "sentinel.sqlite3")))
 )
 DATA_PATH = Path(os.getenv("SENTINEL_DATA_PATH", str(PROJECT_DIR / "data" / "creditcard.csv")))

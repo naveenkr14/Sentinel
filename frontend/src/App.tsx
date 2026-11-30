@@ -139,7 +139,7 @@ export function ConsoleApp() {
             {user && (
               <div className="user-pill">
                 <Icon name="user" size={18} />
-                <span className="user-pill-name">{user.demo ? "Synthetic workspace" : user.username}</span>
+                <span className="user-pill-name">{user.read_only ? "Public demo" : user.demo ? "Synthetic workspace" : user.username}</span>
                 <span className="role-chip" title={`Role: ${user.role}`}>{user.role}</span>
                 {!user.preview && (
                   <button
