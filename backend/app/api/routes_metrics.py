@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-import json
-
 from fastapi import APIRouter, Depends
 
 from app import demo
-from app.config import DEMO_DATA, METRICS_PATH
+from app.api import routes_score
+from app.config import DEMO_DATA
 from app.models.schemas import MetricsResponse
 from app.security.dependencies import require_authenticated_user
 
@@ -20,17 +19,4 @@ def metrics() -> MetricsResponse:
 
     if DEMO_DATA:
         return demo.metrics()
-    if not METRICS_PATH.exists():
-        return MetricsResponse(
-            status="not_trained",
-            dataset="ULB creditcard.csv",
-            split="chronological 70/15/15; exact duplicate groups kept atomic",
-        )
-    try:
-        return MetricsResponse.model_validate(json.loads(METRICS_PATH.read_text(encoding="utf-8")))
-    except (OSError, ValueError):
-        return MetricsResponse(
-            status="not_trained",
-            dataset="ULB creditcard.csv",
-            split="chronological 70/15/15; exact duplicate groups kept atomic",
-        )
+    return routes_score.runtime_model.report

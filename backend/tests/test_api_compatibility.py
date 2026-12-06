@@ -35,7 +35,6 @@ def isolated_api(monkeypatch, tmp_path):
         monkeypatch.setattr(config, flag, False)
     for module in (routes_score, routes_evidence, routes_metrics):
         monkeypatch.setattr(module, "DEMO_DATA", False)
-    monkeypatch.setattr(routes_metrics, "METRICS_PATH", tmp_path / "absent-metrics.json")
     monkeypatch.setattr(routes_evidence.agent, "draft", fallback_packet)
 
 

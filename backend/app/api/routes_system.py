@@ -39,8 +39,8 @@ def readiness() -> JSONResponse:
         checks["database"] = {"status": "unavailable"}
     if config.DEMO_DATA:
         checks["model"] = {"status": "ok", "model_version": demo.MODEL_NAME}
-    elif routes_score.classifier.is_trained:
-        checks["model"] = {"status": "ok", "model_version": routes_score.classifier.model_version}
+    elif routes_score.runtime_model.classifier.is_trained:
+        checks["model"] = {"status": "ok", "model_version": routes_score.runtime_model.classifier.model_version}
     else:
         checks["model"] = {"status": "unavailable", "message": "compatible trained model is required"}
     ready = all(check.get("status") == "ok" for check in checks.values() if isinstance(check, dict))
@@ -51,30 +51,7 @@ def readiness() -> JSONResponse:
 def _model_metadata() -> ModelMetadataResponse:
     if config.DEMO_DATA:
         return ModelMetadataResponse(status="demo", model_version=demo.MODEL_NAME, decision_thresholds=demo.THRESHOLDS)
-    classifier = routes_score.classifier
-    if not classifier.is_trained:
-        return ModelMetadataResponse(status="unavailable")
-    metadata = classifier.metadata
-    test_metrics = metadata.get("test_metrics", {})
-    raw_thresholds = metadata.get("decision_thresholds", {})
-    thresholds = {
-        key: float(value)
-        for key, value in raw_thresholds.items()
-        if isinstance(raw_thresholds, dict) and isinstance(value, (int, float)) and not isinstance(value, bool)
-    } if isinstance(raw_thresholds, dict) else {}
-    summary = {
-        key: test_metrics[key]
-        for key in ("roc_auc", "pr_auc", "precision", "recall", "f1", "confusion_matrix")
-        if key in test_metrics
-    }
-    return ModelMetadataResponse(
-        status="trained",
-        model_version=classifier.model_version,
-        feature_contract_version=metadata.get("feature_contract_version"),
-        training_timestamp=metadata.get("training_timestamp"),
-        decision_thresholds=thresholds,
-        evaluation_summary=summary,
-    )
+    return routes_score.runtime_model.metadata
 
 
 @model_router.get("/model", response_model=ModelMetadataResponse)

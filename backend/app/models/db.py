@@ -11,8 +11,18 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from pydantic import ValidationError
+
 from app.config import DATABASE_PATH
 from app.models.schemas import EvidencePacket, ScoreResponse, StoredEvidence, StoredTransaction, Transaction
+
+_MERCHANT_ID_SQL = "json_extract(transaction_payload, '$.merchant_id')"
+_MERCHANT_HISTORY_SQL = f"""
+    SELECT transaction_id, json_extract(transaction_payload, '$.timestamp'),
+           transaction_payload -> '$.amount'
+    FROM transactions WHERE {_MERCHANT_ID_SQL} = ?
+    ORDER BY created_at DESC, transaction_id
+"""
 
 
 class DatabaseError(RuntimeError):
@@ -114,11 +124,28 @@ def _migration_003_sessions(connection: sqlite3.Connection) -> None:
     connection.execute("CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions(expires_at)")
 
 
+def _migration_004_merchant_history(connection: sqlite3.Connection) -> None:
+    connection.execute(
+        f"CREATE INDEX IF NOT EXISTS idx_transactions_merchant_history "
+        f"ON transactions({_MERCHANT_ID_SQL}, created_at DESC, transaction_id)"
+    )
+
+
 _MIGRATIONS: tuple[tuple[int, str, Any], ...] = (
     (1, "base", _migration_001_base),
     (2, "users", _migration_002_users),
     (3, "sessions", _migration_003_sessions),
+    (4, "merchant_history", _migration_004_merchant_history),
 )
+
+
+def _applied_versions(connection: sqlite3.Connection) -> set[int]:
+    try:
+        return {int(row[0]) for row in connection.execute("SELECT version FROM schema_migrations")}
+    except sqlite3.OperationalError as exc:
+        if str(exc) != "no such table: schema_migrations":
+            raise
+        return set()
 
 
 def init_db(path: Path | None = None) -> None:
@@ -126,6 +153,11 @@ def init_db(path: Path | None = None) -> None:
 
     try:
         with _connect(path) as connection:
+            applied = _applied_versions(connection)
+            if all(version in applied for version, _, _ in _MIGRATIONS):
+                return
+            # Serialize first startup and upgrades across processes, then recheck under the write lock.
+            connection.execute("BEGIN IMMEDIATE")
             connection.execute(
                 """
                 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -135,7 +167,7 @@ def init_db(path: Path | None = None) -> None:
                 )
                 """
             )
-            applied = {int(row[0]) for row in connection.execute("SELECT version FROM schema_migrations")}
+            applied = _applied_versions(connection)
             for version, name, migration in _MIGRATIONS:
                 if version in applied:
                     continue
@@ -240,6 +272,24 @@ def list_transaction_inputs(path: Path | None = None) -> list[Transaction]:
 
     records = list_transactions(path)
     return sorted((record.transaction for record in records), key=lambda item: item.timestamp)
+
+
+def list_merchant_history(merchant_id: str, path: Path | None = None) -> list[Transaction]:
+    """Read only the merchant fields needed by scoring, in the legacy rule order."""
+
+    init_db(path)
+    try:
+        with _connect(path) as connection:
+            rows = connection.execute(_MERCHANT_HISTORY_SQL, (merchant_id,)).fetchall()
+        # Decode the original JSON amount token using Python's existing float conversion.
+        # SQLite's conversion to REAL or SQL aggregates could change boundary decisions.
+        inputs = [
+            Transaction(transaction_id=row[0], merchant_id=merchant_id, timestamp=row[1], amount=json.loads(row[2]))
+            for row in rows
+        ]
+        return sorted(inputs, key=lambda item: item.timestamp)
+    except (sqlite3.Error, json.JSONDecodeError, TypeError, ValidationError) as exc:
+        raise DatabaseError("transaction listing failed") from exc
 
 
 def link_evidence(transaction_id: str, case_id: str, path: Path | None = None) -> None:
