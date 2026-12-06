@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import sqlite3
 import uuid
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -21,16 +23,22 @@ def _path(path: Path | None) -> Path:
     return path or DATABASE_PATH
 
 
-def _connect(path: Path | None) -> sqlite3.Connection:
+@contextmanager
+def _connect(path: Path | None) -> Iterator[sqlite3.Connection]:
     resolved = _path(path)
     try:
         resolved.parent.mkdir(parents=True, exist_ok=True)
         connection = sqlite3.connect(resolved, timeout=5)
-        connection.row_factory = sqlite3.Row
-        connection.execute("PRAGMA foreign_keys = ON")
-        return connection
-    except sqlite3.Error as exc:
+    except (OSError, sqlite3.Error) as exc:
         raise DatabaseError("database connection failed") from exc
+    with closing(connection):
+        try:
+            connection.row_factory = sqlite3.Row
+            connection.execute("PRAGMA foreign_keys = ON")
+        except sqlite3.Error as exc:
+            raise DatabaseError("database connection failed") from exc
+        with connection:
+            yield connection
 
 
 def _migration_001_base(connection: sqlite3.Connection) -> None:
@@ -141,7 +149,7 @@ def init_db(path: Path | None = None) -> None:
 
 
 def save_transaction(transaction: Transaction, score: ScoreResponse, path: Path | None = None) -> StoredTransaction:
-    """Insert or update one authoritative transaction score without losing its first creation time."""
+    """Insert a scored transaction once and return the authoritative row for its ID."""
 
     init_db(path)
     now = datetime.now(UTC).isoformat()
@@ -154,15 +162,7 @@ def save_transaction(transaction: Transaction, score: ScoreResponse, path: Path 
                     decision, model_version, rule_results, score_payload,
                     evidence_case_id, created_at, updated_at
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
-                ON CONFLICT(transaction_id) DO UPDATE SET
-                    transaction_payload = excluded.transaction_payload,
-                    model_probability = excluded.model_probability,
-                    risk_score = excluded.risk_score,
-                    decision = excluded.decision,
-                    model_version = excluded.model_version,
-                    rule_results = excluded.rule_results,
-                    score_payload = excluded.score_payload,
-                    updated_at = excluded.updated_at
+                ON CONFLICT(transaction_id) DO NOTHING
                 """,
                 (
                     transaction.transaction_id,
@@ -177,9 +177,9 @@ def save_transaction(transaction: Transaction, score: ScoreResponse, path: Path 
                     now,
                 ),
             )
-        stored = get_transaction(transaction.transaction_id, path)
-        if stored is None:
-            raise DatabaseError("transaction was not available after save")
+            stored = _get_transaction(connection, transaction.transaction_id)
+            if stored is None:
+                raise DatabaseError("transaction was not available after save")
         return stored
     except sqlite3.Error as exc:
         raise DatabaseError("transaction save failed") from exc
@@ -191,12 +191,16 @@ def get_transaction(transaction_id: str, path: Path | None = None) -> StoredTran
     init_db(path)
     try:
         with _connect(path) as connection:
-            row = connection.execute(
-                "SELECT transaction_payload, score_payload, evidence_case_id, created_at, updated_at FROM transactions WHERE transaction_id = ?",
-                (transaction_id,),
-            ).fetchone()
+            return _get_transaction(connection, transaction_id)
     except sqlite3.Error as exc:
         raise DatabaseError("transaction retrieval failed") from exc
+
+
+def _get_transaction(connection: sqlite3.Connection, transaction_id: str) -> StoredTransaction | None:
+    row = connection.execute(
+        "SELECT transaction_payload, score_payload, evidence_case_id, created_at, updated_at FROM transactions WHERE transaction_id = ?",
+        (transaction_id,),
+    ).fetchone()
     if row is None:
         return None
     return StoredTransaction(
@@ -239,27 +243,61 @@ def list_transaction_inputs(path: Path | None = None) -> list[Transaction]:
 
 
 def link_evidence(transaction_id: str, case_id: str, path: Path | None = None) -> None:
-    """Associate a stored evidence draft with its source transaction."""
+    """Associate an existing case with the transaction that owns it."""
 
     init_db(path)
     try:
         with _connect(path) as connection:
-            connection.execute(
-                "UPDATE transactions SET evidence_case_id = ?, updated_at = ? WHERE transaction_id = ?",
-                (case_id, datetime.now(UTC).isoformat(), transaction_id),
-            )
+            _link_evidence(connection, transaction_id, case_id, datetime.now(UTC))
     except sqlite3.Error as exc:
         raise DatabaseError("evidence association failed") from exc
 
 
-def save_evidence(packet: EvidencePacket, path: Path | None = None) -> StoredEvidence:
-    """Upsert a packet while preserving the source transaction ID explicitly."""
+def _link_evidence(
+    connection: sqlite3.Connection, transaction_id: str, case_id: str, updated_at: datetime,
+) -> None:
+    try:
+        cursor = connection.execute(
+            """
+            UPDATE transactions SET evidence_case_id = ?, updated_at = ?
+            WHERE transaction_id = ? AND (evidence_case_id IS NULL OR evidence_case_id = ?)
+              AND EXISTS (
+                SELECT 1 FROM evidence_drafts
+                WHERE case_id = ? AND transaction_id = transactions.transaction_id
+              )
+            """,
+            (case_id, updated_at.isoformat(), transaction_id, case_id, case_id),
+        )
+    except sqlite3.Error as exc:
+        raise DatabaseError("evidence association failed") from exc
+    if cursor.rowcount != 1:
+        raise DatabaseError("evidence association failed")
+
+
+def save_evidence(
+    packet: EvidencePacket, path: Path | None = None, *, source: StoredTransaction | None = None,
+) -> StoredEvidence:
+    """Save a draft and its transaction link together, checking the source used for drafting."""
 
     init_db(path)
-    created_at = datetime.now(UTC)
+    payload = packet.model_dump_json()
+    case_id = packet.case_id
     try:
         with _connect(path) as connection:
-            connection.execute(
+            # Claim the writer before reading the source so it cannot change before we link it.
+            connection.execute("BEGIN IMMEDIATE")
+            current = _get_transaction(connection, case_id)
+            if current is None or not current.transaction.is_disputed:
+                raise DatabaseError("evidence association failed")
+            if source is not None and (
+                current.created_at != source.created_at
+                or current.transaction != source.transaction
+                or current.score != source.score
+            ):
+                raise DatabaseError("evidence association failed")
+
+            created_at = datetime.now(UTC)
+            cursor = connection.execute(
                 """
                 INSERT INTO evidence_drafts(case_id, transaction_id, payload, created_at)
                 VALUES (?, ?, ?, ?)
@@ -267,9 +305,14 @@ def save_evidence(packet: EvidencePacket, path: Path | None = None) -> StoredEvi
                     transaction_id = excluded.transaction_id,
                     payload = excluded.payload,
                     created_at = excluded.created_at
+                WHERE evidence_drafts.transaction_id IS NULL
+                   OR evidence_drafts.transaction_id = excluded.transaction_id
                 """,
-                (packet.case_id, packet.case_id, packet.model_dump_json(), created_at.isoformat()),
+                (case_id, case_id, payload, created_at.isoformat()),
             )
+            if cursor.rowcount != 1:
+                raise DatabaseError("evidence association failed")
+            _link_evidence(connection, case_id, case_id, created_at)
     except sqlite3.Error as exc:
         raise DatabaseError("evidence save failed") from exc
     return StoredEvidence(packet=packet, created_at=created_at)

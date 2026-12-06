@@ -84,8 +84,7 @@ def seed() -> None:
                 "rule_results": record.score.rules, "model_factors": record.score.top_features,
                 "model_version": MODEL_NAME,
             })
-            db.save_evidence(packet)
-            db.link_evidence(transaction.transaction_id, packet.case_id)
+            db.save_evidence(packet, source=record)
 
 
 @cache

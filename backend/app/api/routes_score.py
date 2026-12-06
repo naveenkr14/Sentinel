@@ -91,6 +91,12 @@ def score_transaction(transaction: Transaction, prior: list[Transaction] | None 
     )
 
 
+def _matching_score(transaction: Transaction, stored: StoredTransaction) -> ScoreResponse:
+    if stored.transaction.model_dump(mode="json") != transaction.model_dump(mode="json"):
+        raise HTTPException(status_code=409, detail="transaction_id already exists with different data")
+    return stored.score
+
+
 @router.post("/score", response_model=ScoreResponse)
 @router.post("/transactions/score", response_model=ScoreResponse)
 def score(transaction: Transaction) -> ScoreResponse:
@@ -99,12 +105,11 @@ def score(transaction: Transaction) -> ScoreResponse:
     try:
         existing = get_transaction(transaction.transaction_id)
         if existing is not None:
-            if existing.transaction.model_dump(mode="json") != transaction.model_dump(mode="json"):
-                raise HTTPException(status_code=409, detail="transaction_id already exists with different data")
-            return existing.score
+            return _matching_score(transaction, existing)
         prior = list_transaction_inputs()
         result = demo.score(transaction, prior) if DEMO_DATA else score_transaction(transaction, prior)
-        save_transaction(transaction, result)
+        stored = save_transaction(transaction, result)
+        result = _matching_score(transaction, stored)
         logger.info(
             "transaction_scored transaction_id=%s decision=%s model_version=%s",
             transaction.transaction_id,

@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from app.evidence.agent import EvidenceAgent
 from app.evidence.templates import fallback_packet
 from app.config import DEMO_DATA
-from app.models.db import DatabaseError, get_evidence, get_transaction, link_evidence, save_evidence
+from app.models.db import DatabaseError, get_evidence, get_transaction, save_evidence
 from app.models.schemas import EvidenceRequest, StoredEvidence, transaction_dict
 from app.security.csrf import require_csrf
 from app.security.dependencies import require_authenticated_user
@@ -41,9 +41,7 @@ def create_evidence(request: EvidenceRequest) -> StoredEvidence:
                 "model_version": record.score.model_version,
             }
         )
-        stored = save_evidence(packet)
-        link_evidence(record.transaction.transaction_id, packet.case_id)
-        return stored
+        return save_evidence(packet, source=record)
     except DatabaseError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
