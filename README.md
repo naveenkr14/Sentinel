@@ -2,6 +2,12 @@
 
 Sentinel is a web dashboard for reviewing card payments that might be fraudulent. It gives reviewers a risk score, explains why a payment was flagged, and helps them prepare evidence for a disputed payment. A person makes the final decision. Sentinel never blocks an account or submits a dispute on its own.
 
+## Live Demo
+
+**[Try Sentinel Live](https://sentinel-fraud-demo.onrender.com/)**
+
+Explore the dashboard, fraud review queue, evidence drafts, and model metrics using fictional payment data. The hosted demo is read-only and requires no sign-in.
+
 ## What you can do
 
 - **Dashboard** shows recent payments and lets you score a new one.
