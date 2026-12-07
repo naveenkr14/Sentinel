@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends
+from fastapi.responses import Response
 
 from app import demo
 from app.api import routes_score
 from app.config import DEMO_DATA
+from app.infrastructure import redis_support, report_cache
 from app.models.schemas import MetricsResponse
-from app.security.dependencies import require_authenticated_user
+from app.security.dependencies import require_permission
+from app.security.policy import METRICS_READ
 
-router = APIRouter(tags=["metrics"], dependencies=[Depends(require_authenticated_user)])
+router = APIRouter(tags=["metrics"], dependencies=[Depends(require_permission(METRICS_READ))])
 
 
 @router.get("/metrics", response_model=MetricsResponse)
@@ -19,4 +22,6 @@ def metrics() -> MetricsResponse:
 
     if DEMO_DATA:
         return demo.metrics()
+    if redis_support.enabled("SENTINEL_ENABLE_REDIS_CACHE"):
+        return Response(report_cache.report_bytes(routes_score.runtime_model.report), media_type="application/json")
     return routes_score.runtime_model.report

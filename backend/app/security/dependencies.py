@@ -4,13 +4,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Callable
 
 from fastapi import Depends, HTTPException, Request
 
 from app import config
-from app.models import db
+from app import storage as db
+from app.infrastructure import telemetry
 from app.models.schemas import UserRole, UserStatus
+from app.security import policy
+from app.security.audit import record_rejection
 from app.security.sessions import hash_session_token
 
 
@@ -21,15 +23,22 @@ class AuthenticatedUser:
     role: UserRole
     status: UserStatus
     preview: bool = False
+    access_role: str | None = None
 
 
 def is_local_preview(request: Request) -> bool:
     return (
         config.LOCAL_PREVIEW
+        and not config.PRODUCTION
+        and not config.COOKIE_SECURE
         and request.client is not None
         and request.client.host == "127.0.0.1"
         and request.url.hostname == "127.0.0.1"
         and request.headers.get("origin") == "http://127.0.0.1:5174"
+        and request.url.scheme == "http"
+        and not any(header in request.headers for header in (
+            "forwarded", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto",
+        ))
     )
 
 
@@ -46,6 +55,7 @@ def require_authenticated_user(request: Request) -> AuthenticatedUser:
     return require_session_user(request)
 
 
+@telemetry.tracked("auth", "session")
 def require_session_user(request: Request) -> AuthenticatedUser:
     """Resolve the active user from a valid opaque session cookie."""
 
@@ -74,20 +84,28 @@ def require_session_user(request: Request) -> AuthenticatedUser:
         db.revoke_session(token_hash)
         raise _authentication_required()
 
-    db.touch_session(record["id"], now)
+    if not db.touch_session(record["id"], now):
+        raise _authentication_required()
     return AuthenticatedUser(
         id=int(record["user_id"]),
         username=str(record["username"]),
         role=record["role"],
         status=record["status"],
+        access_role=record["access_role"],
     )
 
 
-def require_role(*roles: UserRole) -> Callable[..., AuthenticatedUser]:
-    """Build one reusable dependency for future role-restricted routes."""
+def require_permission(permission: str):
+    """Enforce business grants and the narrower demo grants."""
 
-    def dependency(user: AuthenticatedUser = Depends(require_authenticated_user)) -> AuthenticatedUser:
-        if user.role not in roles:
+    def dependency(request: Request, user: AuthenticatedUser = Depends(require_authenticated_user)) -> AuthenticatedUser:
+        if user.preview:
+            allowed = permission in (policy.BUSINESS_READ if config.HOSTED_DEMO else policy.ANALYST)
+        else:
+            allowed = policy.permits(policy.effective_role(user.role, user.access_role), permission)
+        if not allowed:
+            record_rejection("AUTHORIZATION_DENIED", actor_id=user.id if not user.preview else None,
+                             request_id=getattr(request.state, "security_request_id", None))
             raise HTTPException(status_code=403, detail="Insufficient permissions")
         return user
 

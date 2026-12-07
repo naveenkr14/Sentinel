@@ -1,0 +1,208 @@
+{
+  "title": "Sentinel • Background jobs and delivery",
+  "uid": "sentinel-celery",
+  "schemaVersion": 41,
+  "version": 1,
+  "editable": false,
+  "refresh": "10s",
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Retained jobs by state",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "sentinel-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sentinel_jobs_snapshot",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "sentinel-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Oldest pending job",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "sentinel-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sentinel_oldest_pending_job_seconds",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "sentinel-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Pending publications",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "sentinel-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sentinel_outbox_pending",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "sentinel-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Job outcomes and retries",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "sentinel-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by(event) (rate(sentinel_events_total{component=\"job\"}[5m]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "sentinel-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Queue wait and task execution p95",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "sentinel-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 16
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum(rate(sentinel_operation_seconds_bucket{component=\"jobs\",operation=\"queue_wait\"}[5m])) by (le))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "sentinel-prometheus"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum(rate(sentinel_operation_seconds_bucket{component=\"jobs\",operation=\"execute\"}[5m])) by (le))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "sentinel-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Seconds since worker heartbeat",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "sentinel-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 16
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "time() - sentinel_worker_heartbeat_timestamp_seconds",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "sentinel-prometheus"
+          }
+        }
+      ]
+    }
+  ]
+}

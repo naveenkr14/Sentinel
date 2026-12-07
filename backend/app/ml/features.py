@@ -57,9 +57,13 @@ def _canonical_values(values: dict[str, Any]) -> list[float]:
 def transform_transaction(transaction: Transaction) -> pd.DataFrame:
     """Create one model row with the exact canonical training column order."""
 
+    return pd.DataFrame([transaction_features(transaction)], columns=FEATURE_COLUMNS)
+
+
+def transaction_features(transaction: Transaction) -> list[float]:
     values = transaction.model_dump(mode="python")
     values["Amount"] = transaction.amount
-    return pd.DataFrame([_canonical_values(values)], columns=FEATURE_COLUMNS)
+    return _canonical_values(values)
 
 
 def transform_training_frame(frame: pd.DataFrame) -> pd.DataFrame:

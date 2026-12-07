@@ -50,16 +50,31 @@ def test_openapi_business_contract():
             "/transactions", "/transactions/{transaction_id}", "/metrics", "/evidence/{case_id}",
         ))
         operations.add(("post", prefix + "/evidence"))
-    assert {(method, path) for path, methods in spec["paths"].items() for method in methods} == operations
+    added = {("post", f"/api/v1/{path}") for path in ("ingestion/transactions", "ingestion/batch", "webhooks/transactions")}
+    jobs = {("post", "/api/v1/ingestion/batch/async"), ("get", "/api/v1/jobs/{job_id}")}
+    base = "/api/v1/cases"
+    cases = {("post", base), ("get", base), ("post", base + "/{case_id}/actions")}
+    cases.update(("get", base + suffix) for suffix in (
+        "/{case_id}", "/{case_id}/audit", "/{case_id}/evidence/{evidence_id}", "/{case_id}/reviews/{submitted_version}",
+    ))
+    assert {(method, path) for path, methods in spec["paths"].items() for method in methods} == operations | added | jobs | cases
     assert len(operations) == 28
 
-    # Canonical JSON fingerprints capture stable request/response schemas and route metadata.
-    for section, baseline in {
-        "paths": "bc2e353527340f947ab5d70606a855d856a1e2740a318bb9f0fab1aa8c104436",
-        "components": "993e42c59e4644f74b0b1e639b9d5e662e12b27cb938528271674ba481f910fd",
-    }.items():
-        encoded = json.dumps(spec[section], sort_keys=True, separators=(",", ":")).encode()
-        assert hashlib.sha256(encoded).hexdigest() == baseline, section
+    # Phase 9 is additive. Keep separate exact path fingerprints for every preceding group.
+    additions = {path for _, path in added | jobs | cases}
+    paths = {path: methods for path, methods in spec["paths"].items() if path not in additions}
+    components = dict(spec["components"])
+    components["schemas"] = {name: schema for name, schema in components["schemas"].items()
+                             if not name.startswith("Case")}
+    assert components.pop("securitySchemes") == {"ServiceBearer": {"type": "http", "scheme": "bearer"}}
+    for data, baseline in (
+        (paths, "bc2e353527340f947ab5d70606a855d856a1e2740a318bb9f0fab1aa8c104436"),
+        (components, "993e42c59e4644f74b0b1e639b9d5e662e12b27cb938528271674ba481f910fd"),
+        ({path: spec["paths"][path] for _, path in added}, "51ce9c7054f4444c5ce550e9009095bc9895758b6b283d97a0eebe90d9b1b8c6"),
+        ({path: spec["paths"][path] for _, path in jobs}, "3ab0847cf697a438ae441913a56669c5d430f8b1b5c9ee4b8178ffab275cd3a7"),
+    ):
+        encoded = json.dumps(data, sort_keys=True, separators=(",", ":")).encode()
+        assert hashlib.sha256(encoded).hexdigest() == baseline
 
 
 def test_auth_session_cookie_csrf_rotation_and_logout(isolated_api):
@@ -184,6 +199,17 @@ with TestClient(app) as client:
         response = client.post(path, json={})
         assert response.status_code == 403
         assert response.json() == {"error": {"message": "The hosted demo is read-only."}}
+    jobs = "/api/v1/jobs/" + "0" * 32
+    assert client.get(jobs).status_code == 404
+    assert client.get("/ops/metrics", headers={"Authorization": "Bearer " + "x" * 40}).status_code == 404
+    assert client.get("/ops/readiness", headers={"Authorization": "Bearer " + "x" * 40}).status_code == 404
+    assert client.post("/api/v1/ingestion/batch/async", json={}).status_code == 403
+    cases = "/api/v1/cases"
+    case_id = cases + "/" + "0" * 32
+    for private in (cases, case_id, case_id + "/audit", case_id + "/reviews/2", case_id + "/evidence/" + "0" * 32):
+        assert client.get(private).status_code == 404
+    for path in (cases, case_id + "/actions"):
+        assert client.post(path, json={}).status_code == 403
     assert client.get("/transactions").json() == rows
 assert config.DATABASE_PATH.is_file()
 """
@@ -193,6 +219,12 @@ assert config.DATABASE_PATH.is_file()
         "PYTHONDONTWRITEBYTECODE": "1",
         "SENTINEL_HOSTED_DEMO": "1",
         "SENTINEL_LOCAL_PREVIEW": "0",
+        "SENTINEL_ENABLE_BACKGROUND_JOBS": "1",
+        "SENTINEL_ENABLE_OBSERVABILITY": "1",
+        "SENTINEL_ENABLE_INVESTIGATIONS": "1",
+        "SENTINEL_ENABLE_REDIS_QUOTA": "1",
+        "SENTINEL_ENABLE_REDIS_CACHE": "1",
+        "SENTINEL_INFRA_NAMESPACE": "",
         "SENTINEL_MODEL_PATH": str(tmp_path / "absent-model.pkl"),
         "SENTINEL_MODEL_METADATA_PATH": str(tmp_path / "absent-model.json"),
     }

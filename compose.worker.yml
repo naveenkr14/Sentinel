@@ -1,0 +1,43 @@
+x-job-environment: &job-environment
+  SENTINEL_STORAGE_BACKEND: postgresql
+  SENTINEL_DATABASE_URL: ${SENTINEL_WORKER_DATABASE_URL:?Set the internal PostgreSQL URL}
+  SENTINEL_ENABLE_INGESTION: "1"
+  SENTINEL_ENABLE_BACKGROUND_JOBS: "1"
+  SENTINEL_INFRA_NAMESPACE: ${SENTINEL_INFRA_NAMESPACE:?Set a unique environment and database namespace}
+  SENTINEL_BROKER_REDIS_URL: redis://:${SENTINEL_DEV_BROKER_PASSWORD:?Set a dedicated broker Redis password}@redis-broker:6379/0
+  SENTINEL_POSTGRES_POOL_SIZE: "2"
+  SENTINEL_POSTGRES_MAX_OVERFLOW: "0"
+
+services:
+  worker:
+    image: sentinel-background:phase8
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    command: ["python", "-m", "app.jobs.worker", "worker", "--concurrency", "${SENTINEL_WORKER_CONCURRENCY:-1}"]
+    environment:
+      <<: *job-environment
+      SENTINEL_ENABLE_ANTHROPIC: ${SENTINEL_ENABLE_ANTHROPIC:-false}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis-broker:
+        condition: service_healthy
+    stop_grace_period: 105s
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.jobs.worker", "health"]
+      interval: 10s
+      timeout: 8s
+      retries: 3
+      start_period: 15s
+  dispatcher:
+    image: sentinel-background:phase8
+    command: ["python", "-m", "app.jobs.worker", "dispatch"]
+    environment: *job-environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis-broker:
+        condition: service_healthy
+    stop_grace_period: 30s

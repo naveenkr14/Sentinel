@@ -1,0 +1,229 @@
+{
+  "platform": "Windows-10-10.0.26200-SP0",
+  "python": "3.11.15",
+  "samples": 12,
+  "parallel_samples": 6,
+  "sqlite": [
+    {
+      "seed_rows": 1000,
+      "scoring_ms": {
+        "median": 40.561,
+        "p95": 49.132
+      },
+      "history_ms": {
+        "median": 6.671,
+        "p95": 9.338
+      },
+      "model_fixture_ms": {
+        "median": 3.772,
+        "p95": 4.816
+      },
+      "sql_fetch_ms": {
+        "median": 0.596,
+        "p95": 1.564
+      },
+      "sql_statements": [
+        15
+      ],
+      "two_worker_scoring_ms": {
+        "median": 78.552,
+        "p95": 91.703
+      },
+      "peak_traced_python_mib": 0.046,
+      "history_rows_after_requests": 30,
+      "history_query_plan": [
+        "SEARCH transactions USING INDEX idx_transactions_merchant_history (<expr>=?)"
+      ]
+    },
+    {
+      "seed_rows": 10000,
+      "scoring_ms": {
+        "median": 46.574,
+        "p95": 50.478
+      },
+      "history_ms": {
+        "median": 12.853,
+        "p95": 14.473
+      },
+      "model_fixture_ms": {
+        "median": 3.376,
+        "p95": 4.178
+      },
+      "sql_fetch_ms": {
+        "median": 1.776,
+        "p95": 2.121
+      },
+      "sql_statements": [
+        15
+      ],
+      "two_worker_scoring_ms": {
+        "median": 78.341,
+        "p95": 93.365
+      },
+      "peak_traced_python_mib": 0.137,
+      "history_rows_after_requests": 120,
+      "history_query_plan": [
+        "SEARCH transactions USING INDEX idx_transactions_merchant_history (<expr>=?)"
+      ]
+    },
+    {
+      "seed_rows": 100000,
+      "scoring_ms": {
+        "median": 115.49,
+        "p95": 228.195
+      },
+      "history_ms": {
+        "median": 76.289,
+        "p95": 192.33
+      },
+      "model_fixture_ms": {
+        "median": 3.61,
+        "p95": 6.594
+      },
+      "sql_fetch_ms": {
+        "median": 42.016,
+        "p95": 56.357
+      },
+      "sql_statements": [
+        15
+      ],
+      "two_worker_scoring_ms": {
+        "median": 184.549,
+        "p95": 204.616
+      },
+      "peak_traced_python_mib": 1.144,
+      "history_rows_after_requests": 1020,
+      "history_query_plan": [
+        "SEARCH transactions USING INDEX idx_transactions_merchant_history (<expr>=?)"
+      ]
+    }
+  ],
+  "postgresql": [
+    {
+      "seed_rows": 1000,
+      "server_version": "16.16 (Debian 16.16-1.pgdg13+1)",
+      "scoring_ms": {
+        "median": 29.04,
+        "p95": 51.818
+      },
+      "history_ms": {
+        "median": 7.51,
+        "p95": 12.164
+      },
+      "sql_fetch_ms": {
+        "median": 3.506,
+        "p95": 20.295
+      },
+      "application_sql_statements": [
+        4
+      ],
+      "two_worker_scoring_ms": {
+        "median": 50.794,
+        "p95": 59.397
+      },
+      "history_rows_after_requests": 30,
+      "history_query_plan": [
+        "Sort  (cost=37.63..37.66 rows=10 width=80) (actual time=0.859..0.862 rows=30 loops=1)",
+        "  Sort Key: created_at DESC, transaction_id COLLATE \"C\"",
+        "  Sort Method: quicksort  Memory: 27kB",
+        "  Buffers: shared hit=19",
+        "  ->  Bitmap Heap Scan on transactions  (cost=4.36..37.47 rows=10 width=80) (actual time=0.104..0.814 rows=30 loops=1)",
+        "        Recheck Cond: (merchant_id = 'merchant-0'::text)",
+        "        Heap Blocks: exact=17",
+        "        Buffers: shared hit=19",
+        "        ->  Bitmap Index Scan on idx_transactions_merchant_history  (cost=0.00..4.35 rows=10 width=0) (actual time=0.039..0.039 rows=30 loops=1)",
+        "              Index Cond: (merchant_id = 'merchant-0'::text)",
+        "              Buffers: shared hit=2",
+        "Planning Time: 0.150 ms",
+        "Execution Time: 0.962 ms"
+      ],
+      "pool_connections_observed": 2,
+      "pool_peak_checked_out": 2,
+      "pool_checked_out_after": 0
+    },
+    {
+      "seed_rows": 10000,
+      "server_version": "16.16 (Debian 16.16-1.pgdg13+1)",
+      "scoring_ms": {
+        "median": 32.232,
+        "p95": 64.647
+      },
+      "history_ms": {
+        "median": 11.421,
+        "p95": 19.54
+      },
+      "sql_fetch_ms": {
+        "median": 5.245,
+        "p95": 18.818
+      },
+      "application_sql_statements": [
+        4
+      ],
+      "two_worker_scoring_ms": {
+        "median": 62.689,
+        "p95": 83.903
+      },
+      "history_rows_after_requests": 120,
+      "history_query_plan": [
+        "Sort  (cost=336.48..336.73 rows=100 width=81) (actual time=2.865..2.876 rows=120 loops=1)",
+        "  Sort Key: created_at DESC, transaction_id COLLATE \"C\"",
+        "  Sort Method: quicksort  Memory: 33kB",
+        "  Buffers: shared hit=110",
+        "  ->  Bitmap Heap Scan on transactions  (cost=9.06..333.15 rows=100 width=81) (actual time=0.188..2.801 rows=120 loops=1)",
+        "        Recheck Cond: (merchant_id = 'merchant-0'::text)",
+        "        Heap Blocks: exact=107",
+        "        Buffers: shared hit=110",
+        "        ->  Bitmap Index Scan on idx_transactions_merchant_history  (cost=0.00..9.04 rows=100 width=0) (actual time=0.036..0.037 rows=120 loops=1)",
+        "              Index Cond: (merchant_id = 'merchant-0'::text)",
+        "              Buffers: shared hit=3",
+        "Planning Time: 0.116 ms",
+        "Execution Time: 2.940 ms"
+      ],
+      "pool_connections_observed": 2,
+      "pool_peak_checked_out": 2,
+      "pool_checked_out_after": 0
+    },
+    {
+      "seed_rows": 100000,
+      "server_version": "16.16 (Debian 16.16-1.pgdg13+1)",
+      "scoring_ms": {
+        "median": 102.31,
+        "p95": 278.889
+      },
+      "history_ms": {
+        "median": 62.553,
+        "p95": 243.538
+      },
+      "sql_fetch_ms": {
+        "median": 25.669,
+        "p95": 44.145
+      },
+      "application_sql_statements": [
+        4
+      ],
+      "two_worker_scoring_ms": {
+        "median": 139.97,
+        "p95": 141.179
+      },
+      "history_rows_after_requests": 1020,
+      "history_query_plan": [
+        "Sort  (cost=3308.36..3310.84 rows=994 width=82) (actual time=20.929..20.979 rows=1020 loops=1)",
+        "  Sort Key: created_at DESC, transaction_id COLLATE \"C\"",
+        "  Sort Method: quicksort  Memory: 99kB",
+        "  Buffers: shared hit=1022",
+        "  ->  Bitmap Heap Scan on transactions  (cost=60.12..3258.87 rows=994 width=82) (actual time=0.555..20.387 rows=1020 loops=1)",
+        "        Recheck Cond: (merchant_id = 'merchant-0'::text)",
+        "        Heap Blocks: exact=1007",
+        "        Buffers: shared hit=1022",
+        "        ->  Bitmap Index Scan on idx_transactions_merchant_history  (cost=0.00..59.87 rows=994 width=0) (actual time=0.321..0.322 rows=1020 loops=1)",
+        "              Index Cond: (merchant_id = 'merchant-0'::text)",
+        "              Buffers: shared hit=15",
+        "Planning Time: 0.126 ms",
+        "Execution Time: 21.073 ms"
+      ],
+      "pool_connections_observed": 2,
+      "pool_peak_checked_out": 2,
+      "pool_checked_out_after": 0
+    }
+  ]
+}

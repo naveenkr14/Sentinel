@@ -8,9 +8,19 @@ Sentinel is a web dashboard for reviewing card payments that might be fraudulent
 
 Explore the dashboard, fraud review queue, evidence drafts, and model metrics using fictional payment data. The hosted demo is read-only and requires no sign-in.
 
+## Ways to run Sentinel
+
+| Mode | What it runs |
+| --- | --- |
+| Hosted demo | The public read-only experience above, using fictional data. |
+| Local SQLite | The API and dashboard on your machine. Choose a password-free fictional preview or create an account for an authenticated development database. |
+| Optional Docker environment | PostgreSQL, Redis, a Celery worker, a job dispatcher, and separate Prometheus, Grafana and tracing services for local rehearsal. |
+
+Machine ingestion, background jobs, user administration, and investigation assignment and approval are backend workflows. Use the API or command-line tools for them. The hosted demo uses its own fictional data.
+
 ## What you can do
 
-- **Dashboard** shows recent payments and lets you score a new one.
+- **Dashboard** shows recent payments. Local preview and signed-in users with scoring access can score a new one.
 - **Queue** lets you search and filter payments and see why each one was cleared or flagged.
 - **Evidence** shows draft documents based on the original payment details.
 - **Metrics** shows how often the scoring system catches fraud or flags legitimate payments.
@@ -22,10 +32,11 @@ The demo includes 28 fictional payments and four evidence drafts. It stores them
 
 ### 1. Install the requirements
 
-You’ll need Python 3.11 or newer and Node.js 22.12 or newer. From the project folder in PowerShell, run:
+Use Python 3.11 and Node.js 22.12 or newer. From the project folder in PowerShell, run:
 
 ```powershell
-py -3 -m venv .venv
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe -m pip --isolated --disable-pip-version-check install --only-binary=:all: --require-hashes --no-deps -r backend\requirements-bootstrap.txt
 .\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
 npm --prefix frontend ci
 ```
@@ -52,7 +63,7 @@ Open the [Sentinel dashboard](http://127.0.0.1:5174/). To try scoring, choose a 
 
 ## Share a demo on Render
 
-The hosted demo lets visitors browse the fictional payments, evidence drafts, and metrics. It uses example data and is read-only.
+The hosted demo lets visitors browse fictional payments, evidence drafts, and metrics. It is read-only. Check the linked branch and auto-deploy settings before merging repository updates to a branch serving an existing demo. [Render deploy settings](https://render.com/docs/deploys#configuring-auto-deploys)
 
 [Deploy to Render](https://render.com/deploy?repo=https://github.com/naveenkr14/Sentinel)
 
@@ -74,10 +85,18 @@ Training uses earlier payments to learn and later payments to check how well the
 
 ## Run the checks
 
+**Working directory** `C:\Sentinel` in PowerShell.
+
+Install the test dependency groups and configure the optional test services as shown in the [runbook](docs/production-runbook.md) before running the full backend suite.
+
 ```powershell
 .\.venv\Scripts\python.exe -m pytest backend/tests
-npm --prefix frontend test
-npm --prefix frontend run build
 ```
 
-[Technical overview](docs/architecture.md) · [MIT License](LICENSE)
+Use the [production runbook](docs/production-runbook.md) to run real PostgreSQL, Redis and Celery tests, or to test and build the frontend in a disposable copy.
+
+## How it fits together
+
+FastAPI handles requests, Pydantic validates inputs, and SQLAlchemy and SQLite manage stored records. LightGBM provides the model score. Redis shares request limits and transports job IDs to Celery. PostgreSQL keeps accepted jobs, evidence, and investigation history. A person approves case outcomes. Prometheus, Grafana, OpenTelemetry and Tempo provide optional monitoring outside the dashboard.
+
+The engineering review covers local failure recovery and backup restoration. Production capacity and live evidence-provider behavior still need validation before production use. [Architecture](docs/architecture.md) · [API guide](docs/api.md) · [Final engineering report](docs/final-engineering-report.md) · [Release-readiness report](docs/final-release-readiness.md) · [Repository review and phase index](docs/final-repository-review.md) · [Interview guide](docs/backend-interview-guide.md) · [MIT License](LICENSE)

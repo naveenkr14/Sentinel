@@ -6,9 +6,8 @@ import argparse
 import getpass
 import sys
 
-from app.models.db import DatabaseError, get_user_by_username, init_db
-from app.security.passwords import hash_password
-from app.config import DATABASE_PATH
+from app.storage import DatabaseError
+from app.security.admin import reset_admin_as_database_operator
 
 
 def main() -> int:
@@ -29,42 +28,8 @@ def main() -> int:
         print("Passwords did not match.", file=sys.stderr)
         return 2
 
-    init_db()
-
     try:
-        user = get_user_by_username(args.username)
-
-        if user is None:
-            print(f"User not found: {args.username}", file=sys.stderr)
-            return 1
-
-        if user["role"] != "ADMIN":
-            print("The specified user is not an ADMIN.", file=sys.stderr)
-            return 1
-
-        from app.models.db import _connect
-
-        with _connect(DATABASE_PATH) as connection:
-            connection.execute(
-                """
-                UPDATE users
-                SET password_hash = ?, updated_at = datetime('now')
-                WHERE id = ?
-                """,
-                (hash_password(password), user["id"]),
-            )
-
-        # Revoke existing sessions so the password reset takes effect
-        # cleanly across existing browser sessions.
-        with _connect(DATABASE_PATH) as connection:
-            connection.execute(
-                """
-                UPDATE sessions
-                SET revoked_at = datetime('now')
-                WHERE user_id = ? AND revoked_at IS NULL
-                """,
-                (user["id"],),
-            )
+        user = reset_admin_as_database_operator(args.username, password)
 
         print(f"Password reset successfully for {user['username']}.")
         print("Existing sessions were revoked.")

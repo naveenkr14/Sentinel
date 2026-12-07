@@ -1,0 +1,123 @@
+{
+  "title": "Sentinel • Fraud scoring operations",
+  "uid": "sentinel-scoring",
+  "schemaVersion": 41,
+  "version": 1,
+  "editable": false,
+  "refresh": "10s",
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Advisory outcome rates",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "sentinel-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by(event) (rate(sentinel_events_total{component=\"scoring\"}[5m]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "sentinel-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Scoring, inference and rule p95",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "sentinel-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum(rate(sentinel_operation_seconds_bucket{component=\"scoring\",operation=\"score\"}[5m])) by (le))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "sentinel-prometheus"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum(rate(sentinel_operation_seconds_bucket{component=\"scoring\",operation=\"inference\"}[5m])) by (le))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "sentinel-prometheus"
+          }
+        },
+        {
+          "refId": "C",
+          "expr": "histogram_quantile(0.95, sum(rate(sentinel_operation_seconds_bucket{component=\"scoring\",operation=\"rules\"}[5m])) by (le))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "sentinel-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Scoring conflicts and failures",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "sentinel-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by(result) (rate(sentinel_operation_seconds_count{component=\"scoring\",operation=\"score\",result=~\"conflict|error\"}[5m]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "sentinel-prometheus"
+          }
+        }
+      ]
+    }
+  ]
+}

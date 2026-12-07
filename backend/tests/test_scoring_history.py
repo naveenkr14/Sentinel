@@ -87,7 +87,7 @@ def test_order_timezone_and_migration_preserve_evidence(tmp_path, monkeypatch):
     assert evaluate_rules(payment("probe"), actual) == evaluate_rules(payment("probe"), reference)
     assert db.get_evidence("a", new_path) == linked
     assert db.get_transaction("a", new_path).evidence_reference == "a"
-    assert [row["version"] for row in db.list_schema_migrations(new_path)] == [1, 2, 3, 4]
+    assert [row["version"] for row in db.list_schema_migrations(new_path)] == [1, 2, 3, 4, 5, 6, 7, 8]
 
 
 def test_amount_spike_uses_unrounded_values_and_original_summation_order(tmp_path):

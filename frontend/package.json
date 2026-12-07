@@ -27,7 +27,7 @@
     "postcss": "latest",
     "tailwindcss": "latest",
     "typescript": "latest",
-    "vite": "latest",
+    "vite": "8.2.4",
     "vitest": "latest"
   }
 }

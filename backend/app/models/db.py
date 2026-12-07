@@ -14,6 +14,9 @@ from typing import Any
 from pydantic import ValidationError
 
 from app.config import DATABASE_PATH
+from app.investigation_schema import APPEND_ONLY_TABLES, CREATE_CASE_TABLES, REVIEW_CAN_BE_DECIDED
+from app.infrastructure import telemetry
+from app.job_schema import CREATE_JOB_TABLES
 from app.models.schemas import EvidencePacket, ScoreResponse, StoredEvidence, StoredTransaction, Transaction
 
 _MERCHANT_ID_SQL = "json_extract(transaction_payload, '$.merchant_id')"
@@ -29,6 +32,16 @@ class DatabaseError(RuntimeError):
     """Raised when durable application state cannot be read or written."""
 
 
+class EvidenceSourceError(DatabaseError):
+    """The evidence source disappeared or differs from the draft's source."""
+
+
+class _ObservedConnection(sqlite3.Connection):
+    def execute(self, sql, parameters=()):
+        with telemetry.operation("db", "query"):
+            return super().execute(sql, parameters)
+
+
 def _path(path: Path | None) -> Path:
     return path or DATABASE_PATH
 
@@ -38,7 +51,8 @@ def _connect(path: Path | None) -> Iterator[sqlite3.Connection]:
     resolved = _path(path)
     try:
         resolved.parent.mkdir(parents=True, exist_ok=True)
-        connection = sqlite3.connect(resolved, timeout=5)
+        factory = _ObservedConnection if telemetry.enabled() else sqlite3.Connection
+        connection = sqlite3.connect(resolved, timeout=5, factory=factory)
     except (OSError, sqlite3.Error) as exc:
         raise DatabaseError("database connection failed") from exc
     with closing(connection):
@@ -47,8 +61,12 @@ def _connect(path: Path | None) -> Iterator[sqlite3.Connection]:
             connection.execute("PRAGMA foreign_keys = ON")
         except sqlite3.Error as exc:
             raise DatabaseError("database connection failed") from exc
-        with connection:
-            yield connection
+        try:
+            with connection:
+                yield connection
+        except Exception:
+            telemetry.count("database", "rollback")
+            raise
 
 
 def _migration_001_base(connection: sqlite3.Connection) -> None:
@@ -131,11 +149,62 @@ def _migration_004_merchant_history(connection: sqlite3.Connection) -> None:
     )
 
 
+def _migration_005_security(connection: sqlite3.Connection) -> None:
+    connection.execute("""ALTER TABLE users ADD COLUMN access_role TEXT CHECK (
+        access_role IS NULL OR (role = 'ANALYST' AND access_role IN ('SUPERVISOR', 'FRAUD_ANALYST', 'AUDITOR', 'VIEWER'))
+    )""")
+    connection.execute("""CREATE TABLE security_events (
+        id TEXT PRIMARY KEY, event_type TEXT NOT NULL, occurred_at TEXT NOT NULL,
+        actor_id INTEGER, target_id INTEGER, request_id TEXT, result TEXT NOT NULL,
+        dedupe_key TEXT UNIQUE
+    )""")
+    connection.execute("CREATE INDEX idx_security_events_time ON security_events(occurred_at DESC, id)")
+    connection.execute("CREATE TABLE security_admin_guard (id INTEGER PRIMARY KEY CHECK (id = 1))")
+    connection.execute("INSERT INTO security_admin_guard(id) VALUES (1)")
+
+
+def _migration_006_ingestion(connection: sqlite3.Connection) -> None:
+    connection.execute("""CREATE TABLE service_credentials (
+        id TEXT PRIMARY KEY, label TEXT NOT NULL, secret_hash TEXT NOT NULL,
+        scopes TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
+        revoked_at INTEGER, CHECK (expires_at > created_at)
+    )""")
+    connection.execute("""CREATE TABLE webhook_receipts (
+        source_id TEXT NOT NULL, event_id TEXT NOT NULL, body_hash TEXT NOT NULL,
+        transaction_id TEXT NOT NULL REFERENCES transactions(transaction_id) DEFERRABLE INITIALLY DEFERRED,
+        received_at INTEGER NOT NULL,
+        PRIMARY KEY (source_id, event_id)
+    )""")
+    connection.execute("CREATE INDEX idx_webhook_receipts_transaction ON webhook_receipts(transaction_id)")
+    connection.execute("ALTER TABLE security_events ADD COLUMN service_id TEXT")
+    connection.execute("ALTER TABLE security_events ADD COLUMN details TEXT")
+
+
+def _migration_007_jobs(connection: sqlite3.Connection) -> None:
+    for statement in CREATE_JOB_TABLES:
+        connection.execute(statement)
+
+
+def _migration_008_cases(connection: sqlite3.Connection) -> None:
+    for statement in CREATE_CASE_TABLES:
+        connection.execute(statement)
+    for table in (*APPEND_ONLY_TABLES, "investigation_reviews"):
+        for operation in ("UPDATE", "DELETE"):
+            condition = (f"WHEN NOT ({REVIEW_CAN_BE_DECIDED})"
+                         if table == "investigation_reviews" and operation == "UPDATE" else "")
+            connection.execute(f"""CREATE TRIGGER {table}_guard_{operation.lower()} BEFORE {operation} ON {table}
+                {condition} BEGIN SELECT RAISE(ABORT, 'Investigation history is append-only'); END""")
+
+
 _MIGRATIONS: tuple[tuple[int, str, Any], ...] = (
     (1, "base", _migration_001_base),
     (2, "users", _migration_002_users),
     (3, "sessions", _migration_003_sessions),
     (4, "merchant_history", _migration_004_merchant_history),
+    (5, "security", _migration_005_security),
+    (6, "ingestion", _migration_006_ingestion),
+    (7, "jobs", _migration_007_jobs),
+    (8, "cases", _migration_008_cases),
 )
 
 
@@ -184,37 +253,26 @@ def save_transaction(transaction: Transaction, score: ScoreResponse, path: Path 
     """Insert a scored transaction once and return the authoritative row for its ID."""
 
     init_db(path)
-    now = datetime.now(UTC).isoformat()
     try:
         with _connect(path) as connection:
-            connection.execute(
-                """
-                INSERT INTO transactions(
-                    transaction_id, transaction_payload, model_probability, risk_score,
-                    decision, model_version, rule_results, score_payload,
-                    evidence_case_id, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
-                ON CONFLICT(transaction_id) DO NOTHING
-                """,
-                (
-                    transaction.transaction_id,
-                    transaction.model_dump_json(),
-                    score.model_probability,
-                    score.risk_score,
-                    score.decision,
-                    score.model_version,
-                    score.rules.model_dump_json(),
-                    score.model_dump_json(),
-                    now,
-                    now,
-                ),
-            )
-            stored = _get_transaction(connection, transaction.transaction_id)
-            if stored is None:
-                raise DatabaseError("transaction was not available after save")
-        return stored
+            stored, _ = save_transaction_on(connection, transaction, score)
+            return stored
     except sqlite3.Error as exc:
         raise DatabaseError("transaction save failed") from exc
+
+
+def save_transaction_on(connection, transaction: Transaction, score: ScoreResponse) -> tuple[StoredTransaction, bool]:
+    now = datetime.now(UTC).isoformat()
+    inserted = connection.execute("""
+        INSERT INTO transactions(transaction_id, transaction_payload, model_probability, risk_score,
+            decision, model_version, rule_results, score_payload, evidence_case_id, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?) ON CONFLICT(transaction_id) DO NOTHING
+    """, (transaction.transaction_id, transaction.model_dump_json(), score.model_probability, score.risk_score,
+          score.decision, score.model_version, score.rules.model_dump_json(), score.model_dump_json(), now, now)).rowcount == 1
+    stored = _get_transaction(connection, transaction.transaction_id)
+    if stored is None:
+        raise DatabaseError("transaction was not available after save")
+    return stored, inserted
 
 
 def get_transaction(transaction_id: str, path: Path | None = None) -> StoredTransaction | None:
@@ -324,6 +382,17 @@ def _link_evidence(
         raise DatabaseError("evidence association failed")
 
 
+def validate_evidence_source(current: StoredTransaction | None, source: StoredTransaction | None) -> None:
+    if current is None or not current.transaction.is_disputed:
+        raise EvidenceSourceError("evidence association failed")
+    if source is not None and (
+        current.created_at != source.created_at
+        or current.transaction != source.transaction
+        or current.score != source.score
+    ):
+        raise EvidenceSourceError("evidence association failed")
+
+
 def save_evidence(
     packet: EvidencePacket, path: Path | None = None, *, source: StoredTransaction | None = None,
 ) -> StoredEvidence:
@@ -337,14 +406,7 @@ def save_evidence(
             # Claim the writer before reading the source so it cannot change before we link it.
             connection.execute("BEGIN IMMEDIATE")
             current = _get_transaction(connection, case_id)
-            if current is None or not current.transaction.is_disputed:
-                raise DatabaseError("evidence association failed")
-            if source is not None and (
-                current.created_at != source.created_at
-                or current.transaction != source.transaction
-                or current.score != source.score
-            ):
-                raise DatabaseError("evidence association failed")
+            validate_evidence_source(current, source)
 
             created_at = datetime.now(UTC)
             cursor = connection.execute(
@@ -488,7 +550,7 @@ def get_session_with_user(token_hash: str, path: Path | None = None) -> dict[str
             row = connection.execute(
                 """
                 SELECT s.id, s.token_hash, s.user_id, s.created_at, s.expires_at,
-                       s.last_seen_at, s.revoked_at, u.username, u.role, u.status
+                       s.last_seen_at, s.revoked_at, u.username, u.role, u.status, u.access_role
                 FROM sessions AS s
                 JOIN users AS u ON u.id = s.user_id
                 WHERE s.token_hash = ?
@@ -500,13 +562,16 @@ def get_session_with_user(token_hash: str, path: Path | None = None) -> dict[str
     return dict(row) if row is not None else None
 
 
-def touch_session(session_id: str, last_seen_at: datetime, path: Path | None = None) -> None:
+def touch_session(session_id: str, last_seen_at: datetime, path: Path | None = None) -> bool:
     """Update idle-expiration activity for a validated session."""
 
     init_db(path)
     try:
         with _connect(path) as connection:
-            connection.execute("UPDATE sessions SET last_seen_at = ? WHERE id = ? AND revoked_at IS NULL", (last_seen_at.isoformat(), session_id))
+            return connection.execute(
+                "UPDATE sessions SET last_seen_at = max(last_seen_at, ?) WHERE id = ? AND revoked_at IS NULL",
+                (last_seen_at.isoformat(), session_id),
+            ).rowcount == 1
     except sqlite3.Error as exc:
         raise DatabaseError("session activity update failed") from exc
 
@@ -532,3 +597,37 @@ def list_schema_migrations(path: Path | None = None) -> list[dict[str, object]]:
     except sqlite3.Error as exc:
         raise DatabaseError("migration history lookup failed") from exc
     return [dict(row) for row in rows]
+
+
+def rotate_session(old_hash, user_id, token_hash, created_at, expires_at, path=None) -> bool:
+    init_db(path)
+    try:
+        with _connect(path) as connection:
+            updated = connection.execute("""
+                UPDATE sessions SET revoked_at = ?
+                WHERE token_hash = ? AND user_id = ? AND revoked_at IS NULL AND expires_at > ?
+            """, (created_at.isoformat(), old_hash, user_id, created_at.isoformat())).rowcount
+            if updated != 1:
+                return False
+            connection.execute("""
+                INSERT INTO sessions(id, token_hash, user_id, created_at, expires_at, last_seen_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+            """, (uuid.uuid4().hex, token_hash, user_id, created_at.isoformat(), expires_at.isoformat(), created_at.isoformat()))
+            return True
+    except sqlite3.Error as exc:
+        raise DatabaseError("session rotation failed") from exc
+
+
+def reset_admin_password(user_id, password_hash, path=None) -> None:
+    init_db(path)
+    try:
+        with _connect(path) as connection:
+            now = datetime.now(UTC).isoformat()
+            updated = connection.execute("""
+                UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ? AND role = 'ADMIN'
+            """, (password_hash, now, user_id)).rowcount
+            if updated != 1:
+                raise DatabaseError("password reset failed")
+            connection.execute("UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL", (now, user_id))
+    except sqlite3.Error as exc:
+        raise DatabaseError("password reset failed") from exc

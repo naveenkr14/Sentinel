@@ -7,12 +7,14 @@ from fastapi.responses import JSONResponse
 
 from app import config, demo
 from app.api import routes_score
-from app.models.db import DatabaseError, init_db
+from app.storage import DatabaseError, init_db
 from app.models.schemas import ModelMetadataResponse
-from app.security.dependencies import AuthenticatedUser, require_authenticated_user
+from app.security.dependencies import AuthenticatedUser, require_permission
+from app.security.policy import SYSTEM_READ
 
 router = APIRouter(tags=["system"])
-model_router = APIRouter(tags=["model"], dependencies=[Depends(require_authenticated_user)])
+system_access = require_permission(SYSTEM_READ)
+model_router = APIRouter(tags=["model"], dependencies=[Depends(system_access)])
 settings_router = APIRouter(tags=["system"])
 
 
@@ -63,7 +65,7 @@ def model_metadata() -> ModelMetadataResponse:
 
 
 @settings_router.get("/settings")
-def settings(user: AuthenticatedUser = Depends(require_authenticated_user)) -> dict[str, object]:
+def settings(user: AuthenticatedUser = Depends(system_access)) -> dict[str, object]:
     """Expose effective console settings without credentials or storage paths."""
     return {
         "workspace": "synthetic" if config.DEMO_DATA else "live",

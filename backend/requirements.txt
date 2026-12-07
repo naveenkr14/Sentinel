@@ -7,6 +7,7 @@ shap>=0.46
 pandas>=2.2
 numpy>=1.26
 httpx>=0.27
+certifi>=2026.10.19
 anthropic>=0.39
 argon2-cffi>=23.1
 pytest>=8.0

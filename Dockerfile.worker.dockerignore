@@ -1,0 +1,16 @@
+*
+!backend/
+!backend/app/
+!backend/app/**
+!backend/manage_jobs.py
+!backend/alembic.ini
+!backend/migrations/
+!backend/migrations/**
+!backend/requirements*.txt
+!backend/artifacts/
+!backend/artifacts/sentinel-lgbm-ulb-v2.pkl
+!backend/artifacts/sentinel-lgbm-ulb-v2.metadata.json
+!docs/
+!docs/metrics.json
+**/__pycache__/
+**/*.pyc

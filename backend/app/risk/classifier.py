@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from app.config import MODEL_METADATA_PATH, MODEL_PATH
+from app.infrastructure import telemetry
 from app.ml.features import FEATURE_COLUMNS, FEATURE_CONTRACT_VERSION, FeatureContractError, transform_transaction
 from app.models.schemas import Transaction
 
@@ -110,6 +111,7 @@ class Classifier:
             raise FeatureContractError("classifier feature order does not match the canonical contract")
         return transform_transaction(transaction).iloc[0].tolist()
 
+    @telemetry.tracked("scoring", "inference")
     def predict_probability(self, transaction: Transaction, *, rule_signal: float = 0.0) -> float:
         """Return a calibrated or raw fraud probability from the validated LightGBM model."""
 
