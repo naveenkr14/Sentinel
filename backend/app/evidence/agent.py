@@ -8,6 +8,7 @@ from typing import Any
 
 from app.config import ANTHROPIC_MAX_TOKENS, ANTHROPIC_MODEL
 from app.evidence.templates import fallback_packet
+from app.infrastructure import telemetry
 from app.models.schemas import EvidencePacket
 
 SYSTEM_PROMPT = """You draft chargeback evidence for a human analyst. Defense-only: never submit a dispute or take an account action.
@@ -58,9 +59,10 @@ def _validate_grounding(packet: EvidencePacket, source: dict[str, Any]) -> None:
 class EvidenceAgent:
     """Generate a schema-validated packet, falling back after two failed attempts."""
 
-    def __init__(self, client: Any = None, model: str = ANTHROPIC_MODEL):
+    def __init__(self, client: Any = None, model: str = ANTHROPIC_MODEL, *, request_timeout: float | None = None):
         self.client = client
         self.model = model
+        self.request_timeout = request_timeout
 
     def _client(self) -> Any:
         """Lazily construct the Anthropic client so API use is optional locally."""
@@ -72,11 +74,13 @@ class EvidenceAgent:
         try:
             from anthropic import Anthropic
 
-            self.client = Anthropic()
+            settings = {} if self.request_timeout is None else {"timeout": self.request_timeout, "max_retries": 0}
+            self.client = Anthropic(**settings)
         except Exception:
             return None
         return self.client
 
+    @telemetry.tracked("jobs", "evidence")
     def draft(self, source: dict[str, Any]) -> EvidencePacket:
         """Draft through Claude, retry malformed output once, then use deterministic fallback."""
 

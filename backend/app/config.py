@@ -16,8 +16,17 @@ MODEL_METADATA_PATH = Path(
 METRICS_PATH = Path(os.getenv("SENTINEL_METRICS_PATH", str(PROJECT_DIR / "docs" / "metrics.json")))
 METRICS_MARKDOWN_PATH = Path(os.getenv("SENTINEL_METRICS_MARKDOWN_PATH", str(PROJECT_DIR / "docs" / "metrics.md")))
 LOCAL_PREVIEW = os.getenv("SENTINEL_LOCAL_PREVIEW") == "1"
+PRODUCTION = os.getenv("SENTINEL_ENVIRONMENT", "").lower() == "production" or os.getenv("RENDER") == "true"
 HOSTED_DEMO = os.getenv("SENTINEL_HOSTED_DEMO") == "1"
 DEMO_DATA = HOSTED_DEMO or (LOCAL_PREVIEW and os.getenv("SENTINEL_DEMO_DATA") == "1")
+STORAGE_BACKEND = os.getenv("SENTINEL_STORAGE_BACKEND", "sqlite")
+DATABASE_URL = os.getenv("SENTINEL_DATABASE_URL", "")
+INGESTION_ENABLED = not (DEMO_DATA or LOCAL_PREVIEW) and os.getenv("SENTINEL_ENABLE_INGESTION") == "1"
+INVESTIGATIONS_ENABLED = not (DEMO_DATA or LOCAL_PREVIEW) and os.getenv("SENTINEL_ENABLE_INVESTIGATIONS") == "1"
+INGESTION_MAX_BATCH = int(os.getenv("SENTINEL_INGESTION_MAX_BATCH", "10")) if INGESTION_ENABLED else 10
+if not 1 <= INGESTION_MAX_BATCH <= 100:
+    raise ValueError("SENTINEL_INGESTION_MAX_BATCH must be between 1 and 100")
+WEBHOOK_SECRETS = os.getenv("SENTINEL_WEBHOOK_SECRETS", "{}")
 DATABASE_PATH = (
     PROJECT_DIR / ("sentinel-hosted-demo.sqlite3" if HOSTED_DEMO else "sentinel-preview.sqlite3")
     if DEMO_DATA else Path(os.getenv("SENTINEL_DATABASE_PATH", str(PROJECT_DIR / "sentinel.sqlite3")))

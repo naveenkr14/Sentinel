@@ -1,0 +1,18 @@
+FROM python:3.11-slim-bookworm
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/app/backend OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --create-home sentinel
+COPY backend/requirements*.txt ./backend/
+RUN python -m pip --isolated --disable-pip-version-check install --no-cache-dir --only-binary=:all: --require-hashes --no-deps -r backend/requirements-bootstrap.txt
+RUN python -m pip install --no-cache-dir -r backend/requirements.txt -r backend/requirements-postgres.txt -r backend/requirements-background.txt -c backend/requirements-worker-model.txt
+ARG SENTINEL_WITH_OBSERVABILITY=0
+RUN if [ "$SENTINEL_WITH_OBSERVABILITY" = "1" ]; then python -m pip install --no-cache-dir -r backend/requirements-observability.txt; fi && python -m pip check
+COPY backend/app ./backend/app
+COPY backend/manage_jobs.py ./backend/manage_jobs.py
+COPY backend/alembic.ini ./backend/alembic.ini
+COPY backend/migrations ./backend/migrations
+COPY backend/artifacts/sentinel-lgbm-ulb-v2.pkl backend/artifacts/sentinel-lgbm-ulb-v2.metadata.json ./backend/artifacts/
+COPY docs/metrics.json ./docs/metrics.json
+USER sentinel
+CMD ["python", "-m", "app.jobs.worker", "worker"]

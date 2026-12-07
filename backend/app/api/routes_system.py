@@ -7,12 +7,14 @@ from fastapi.responses import JSONResponse
 
 from app import config, demo
 from app.api import routes_score
-from app.models.db import DatabaseError, init_db
+from app.storage import DatabaseError, init_db
 from app.models.schemas import ModelMetadataResponse
-from app.security.dependencies import AuthenticatedUser, require_authenticated_user
+from app.security.dependencies import AuthenticatedUser, require_permission
+from app.security.policy import SYSTEM_READ
 
 router = APIRouter(tags=["system"])
-model_router = APIRouter(tags=["model"], dependencies=[Depends(require_authenticated_user)])
+system_access = require_permission(SYSTEM_READ)
+model_router = APIRouter(tags=["model"], dependencies=[Depends(system_access)])
 settings_router = APIRouter(tags=["system"])
 
 
@@ -39,8 +41,8 @@ def readiness() -> JSONResponse:
         checks["database"] = {"status": "unavailable"}
     if config.DEMO_DATA:
         checks["model"] = {"status": "ok", "model_version": demo.MODEL_NAME}
-    elif routes_score.classifier.is_trained:
-        checks["model"] = {"status": "ok", "model_version": routes_score.classifier.model_version}
+    elif routes_score.runtime_model.classifier.is_trained:
+        checks["model"] = {"status": "ok", "model_version": routes_score.runtime_model.classifier.model_version}
     else:
         checks["model"] = {"status": "unavailable", "message": "compatible trained model is required"}
     ready = all(check.get("status") == "ok" for check in checks.values() if isinstance(check, dict))
@@ -51,30 +53,7 @@ def readiness() -> JSONResponse:
 def _model_metadata() -> ModelMetadataResponse:
     if config.DEMO_DATA:
         return ModelMetadataResponse(status="demo", model_version=demo.MODEL_NAME, decision_thresholds=demo.THRESHOLDS)
-    classifier = routes_score.classifier
-    if not classifier.is_trained:
-        return ModelMetadataResponse(status="unavailable")
-    metadata = classifier.metadata
-    test_metrics = metadata.get("test_metrics", {})
-    raw_thresholds = metadata.get("decision_thresholds", {})
-    thresholds = {
-        key: float(value)
-        for key, value in raw_thresholds.items()
-        if isinstance(raw_thresholds, dict) and isinstance(value, (int, float)) and not isinstance(value, bool)
-    } if isinstance(raw_thresholds, dict) else {}
-    summary = {
-        key: test_metrics[key]
-        for key in ("roc_auc", "pr_auc", "precision", "recall", "f1", "confusion_matrix")
-        if key in test_metrics
-    }
-    return ModelMetadataResponse(
-        status="trained",
-        model_version=classifier.model_version,
-        feature_contract_version=metadata.get("feature_contract_version"),
-        training_timestamp=metadata.get("training_timestamp"),
-        decision_thresholds=thresholds,
-        evaluation_summary=summary,
-    )
+    return routes_score.runtime_model.metadata
 
 
 @model_router.get("/model", response_model=ModelMetadataResponse)
@@ -86,7 +65,7 @@ def model_metadata() -> ModelMetadataResponse:
 
 
 @settings_router.get("/settings")
-def settings(user: AuthenticatedUser = Depends(require_authenticated_user)) -> dict[str, object]:
+def settings(user: AuthenticatedUser = Depends(system_access)) -> dict[str, object]:
     """Expose effective console settings without credentials or storage paths."""
     return {
         "workspace": "synthetic" if config.DEMO_DATA else "live",

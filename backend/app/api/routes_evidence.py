@@ -3,21 +3,20 @@
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.evidence.agent import EvidenceAgent
-from app.evidence.templates import fallback_packet
+from app.evidence.drafting import draft_evidence
 from app.config import DEMO_DATA
-from app.models.db import DatabaseError, get_evidence, get_transaction, link_evidence, save_evidence
-from app.models.schemas import EvidenceRequest, StoredEvidence, transaction_dict
+from app.storage import DatabaseError, get_evidence, get_transaction, save_evidence
+from app.models.schemas import EvidenceRequest, StoredEvidence
 from app.security.csrf import require_csrf
-from app.security.dependencies import require_authenticated_user
+from app.security.dependencies import require_permission
+from app.security.policy import EVIDENCE_GENERATE, EVIDENCE_READ
 
-router = APIRouter(
-    tags=["evidence"],
-    dependencies=[Depends(require_authenticated_user), Depends(require_csrf)],
-)
+router = APIRouter(tags=["evidence"])
 agent = EvidenceAgent()
 
 
-@router.post("/evidence", response_model=StoredEvidence)
+@router.post("/evidence", response_model=StoredEvidence,
+             dependencies=[Depends(require_permission(EVIDENCE_GENERATE)), Depends(require_csrf)])
 def create_evidence(request: EvidenceRequest) -> StoredEvidence:
     """Generate evidence only from the persisted transaction identified by the request."""
 
@@ -27,28 +26,12 @@ def create_evidence(request: EvidenceRequest) -> StoredEvidence:
             raise HTTPException(status_code=404, detail="transaction not found")
         if not record.transaction.is_disputed:
             raise HTTPException(status_code=409, detail="evidence requires a disputed transaction")
-        source = transaction_dict(record.transaction)
-        draft = fallback_packet(source) if DEMO_DATA else agent.draft(source)
-        packet = draft.model_copy(
-            update={
-                "case_id": record.transaction.transaction_id,
-                "disposition": "disputed_transaction",
-                "decision": record.score.decision,
-                "model_probability": record.score.model_probability,
-                "risk_score": record.score.risk_score,
-                "rule_results": record.score.rules,
-                "model_factors": record.score.top_features,
-                "model_version": record.score.model_version,
-            }
-        )
-        stored = save_evidence(packet)
-        link_evidence(record.transaction.transaction_id, packet.case_id)
-        return stored
+        return save_evidence(draft_evidence(record, agent, demo=DEMO_DATA), source=record)
     except DatabaseError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
-@router.get("/evidence/{case_id}", response_model=StoredEvidence)
+@router.get("/evidence/{case_id}", response_model=StoredEvidence, dependencies=[Depends(require_permission(EVIDENCE_READ))])
 def read_evidence(case_id: str) -> StoredEvidence:
     """Retrieve one evidence packet from SQLite."""
 

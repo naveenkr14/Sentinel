@@ -12,6 +12,7 @@ from app.config import (
     VELOCITY_WINDOW_MINUTES,
 )
 from app.models.schemas import RuleResult, Transaction
+from app.infrastructure import telemetry
 
 
 def _as_timestamp(value: Transaction | object):
@@ -32,6 +33,7 @@ def merchant_amount_z_score(amount: float, historical_amounts: Iterable[float]) 
     return 0.0 if deviation == 0 else (float(amount) - mean) / deviation
 
 
+@telemetry.tracked("scoring", "rules")
 def evaluate_rules(transaction: Transaction, history: Iterable[Transaction] = ()) -> RuleResult:
     """Flag bursts and unusually large amounts using only current merchant history."""
 

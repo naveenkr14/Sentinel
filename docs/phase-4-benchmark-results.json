@@ -1,0 +1,213 @@
+{
+  "baseline_commit": "147dd740770edfa43b876c5692bba0517a128abe",
+  "workload": "Deterministic fictional transactions, 100 merchants, one process with warm-up, sequential and two-worker requests",
+  "before": {
+    "platform": "Windows-10-10.0.26200-SP0",
+    "python": "3.11.15",
+    "sqlite": "3.53.1",
+    "logical_cpus": 12,
+    "samples": 12,
+    "parallel_samples": 6,
+    "runs": [
+      {
+        "seed_rows": 1000,
+        "scoring_ms": {
+          "median": 168.918,
+          "p95": 327.28
+        },
+        "history_ms": {
+          "median": 138.89,
+          "p95": 284.174
+        },
+        "model_fixture_ms": {
+          "median": 2.337,
+          "p95": 4.332
+        },
+        "sql_fetch_ms": {
+          "median": 3.227,
+          "p95": 5.174
+        },
+        "sql_statements": [
+          18
+        ],
+        "two_worker_scoring_ms": {
+          "median": 187.732,
+          "p95": 297.985
+        },
+        "peak_traced_python_mib": 11.015,
+        "history_rows_after_requests": 1020,
+        "history_query_plan": [
+          "SCAN transactions USING INDEX idx_transactions_created_at",
+          "USE TEMP B-TREE FOR LAST TERM OF ORDER BY"
+        ]
+      },
+      {
+        "seed_rows": 10000,
+        "scoring_ms": {
+          "median": 1948.531,
+          "p95": 2256.958
+        },
+        "history_ms": {
+          "median": 1829.178,
+          "p95": 2120.585
+        },
+        "model_fixture_ms": {
+          "median": 3.56,
+          "p95": 12.109
+        },
+        "sql_fetch_ms": {
+          "median": 190.87,
+          "p95": 397.237
+        },
+        "sql_statements": [
+          18
+        ],
+        "two_worker_scoring_ms": {
+          "median": 4629.675,
+          "p95": 6042.86
+        },
+        "peak_traced_python_mib": 108.544,
+        "history_rows_after_requests": 10020,
+        "history_query_plan": [
+          "SCAN transactions USING INDEX idx_transactions_created_at",
+          "USE TEMP B-TREE FOR LAST TERM OF ORDER BY"
+        ]
+      },
+      {
+        "seed_rows": 100000,
+        "scoring_ms": {
+          "median": 21745.814,
+          "p95": 26347.231
+        },
+        "history_ms": {
+          "median": 20803.573,
+          "p95": 25435.496
+        },
+        "model_fixture_ms": {
+          "median": 4.134,
+          "p95": 7.52
+        },
+        "sql_fetch_ms": {
+          "median": 2046.571,
+          "p95": 2212.601
+        },
+        "sql_statements": [
+          18
+        ],
+        "two_worker_scoring_ms": {
+          "median": 40761.275,
+          "p95": 45045.012
+        },
+        "peak_traced_python_mib": 1084.885,
+        "history_rows_after_requests": 100020,
+        "history_query_plan": [
+          "SCAN transactions USING INDEX idx_transactions_created_at",
+          "USE TEMP B-TREE FOR LAST TERM OF ORDER BY"
+        ]
+      }
+    ]
+  },
+  "after": {
+    "platform": "Windows-10-10.0.26200-SP0",
+    "python": "3.11.15",
+    "sqlite": "3.53.1",
+    "logical_cpus": 12,
+    "samples": 12,
+    "parallel_samples": 6,
+    "runs": [
+      {
+        "seed_rows": 1000,
+        "scoring_ms": {
+          "median": 35.779,
+          "p95": 45.795
+        },
+        "history_ms": {
+          "median": 7.138,
+          "p95": 10.207
+        },
+        "model_fixture_ms": {
+          "median": 3.767,
+          "p95": 5.091
+        },
+        "sql_fetch_ms": {
+          "median": 0.846,
+          "p95": 1.116
+        },
+        "sql_statements": [
+          15
+        ],
+        "two_worker_scoring_ms": {
+          "median": 56.304,
+          "p95": 80.78
+        },
+        "peak_traced_python_mib": 0.046,
+        "history_rows_after_requests": 30,
+        "history_query_plan": [
+          "SEARCH transactions USING INDEX idx_transactions_merchant_history (<expr>=?)"
+        ]
+      },
+      {
+        "seed_rows": 10000,
+        "scoring_ms": {
+          "median": 44.764,
+          "p95": 53.23
+        },
+        "history_ms": {
+          "median": 13.067,
+          "p95": 14.402
+        },
+        "model_fixture_ms": {
+          "median": 3.509,
+          "p95": 5.304
+        },
+        "sql_fetch_ms": {
+          "median": 1.546,
+          "p95": 1.898
+        },
+        "sql_statements": [
+          15
+        ],
+        "two_worker_scoring_ms": {
+          "median": 73.575,
+          "p95": 90.826
+        },
+        "peak_traced_python_mib": 0.135,
+        "history_rows_after_requests": 120,
+        "history_query_plan": [
+          "SEARCH transactions USING INDEX idx_transactions_merchant_history (<expr>=?)"
+        ]
+      },
+      {
+        "seed_rows": 100000,
+        "scoring_ms": {
+          "median": 116.038,
+          "p95": 147.381
+        },
+        "history_ms": {
+          "median": 78.188,
+          "p95": 96.665
+        },
+        "model_fixture_ms": {
+          "median": 4.099,
+          "p95": 6.534
+        },
+        "sql_fetch_ms": {
+          "median": 48.96,
+          "p95": 56.16
+        },
+        "sql_statements": [
+          15
+        ],
+        "two_worker_scoring_ms": {
+          "median": 234.284,
+          "p95": 244.71
+        },
+        "peak_traced_python_mib": 1.144,
+        "history_rows_after_requests": 1020,
+        "history_query_plan": [
+          "SEARCH transactions USING INDEX idx_transactions_merchant_history (<expr>=?)"
+        ]
+      }
+    ]
+  }
+}

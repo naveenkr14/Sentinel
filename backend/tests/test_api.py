@@ -9,6 +9,7 @@ from app.main import app
 from app.ml.features import FEATURE_COLUMNS
 from app.models import db
 from app.risk.classifier import Classifier
+from app.risk.runtime import RuntimeModel
 from app.security.passwords import hash_password
 
 
@@ -35,8 +36,9 @@ def transaction_payload(transaction_id: str = "txn-api") -> dict[str, object]:
 def configure_test_runtime(monkeypatch, tmp_path) -> None:
     monkeypatch.setattr(db, "DATABASE_PATH", tmp_path / "sentinel.sqlite3")
     test_classifier = Classifier(model=TestModel(), feature_columns=FEATURE_COLUMNS, model_version="test-model")
-    monkeypatch.setattr(routes_score, "classifier", test_classifier)
-    monkeypatch.setattr(routes_score, "active_threshold", lambda: 0.62)
+    monkeypatch.setattr(routes_score, "runtime_model", RuntimeModel.from_sources(
+        test_classifier, {"decision_thresholds": {"review": 0.01, "block": 0.62}},
+    ))
 
 
 def login(client) -> None:

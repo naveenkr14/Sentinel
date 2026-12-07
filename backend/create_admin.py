@@ -6,8 +6,8 @@ import argparse
 import getpass
 import sys
 
-from app.models.db import DatabaseError, create_user
-from app.security.passwords import hash_password
+from app.storage import DatabaseError
+from app.security.admin import create_admin_as_database_operator
 
 
 def main() -> int:
@@ -20,7 +20,7 @@ def main() -> int:
         print("Passwords did not match.", file=sys.stderr)
         return 2
     try:
-        user = create_user(args.username, hash_password(password), "ADMIN")
+        user = create_admin_as_database_operator(args.username, password)
     except DatabaseError as exc:
         print(str(exc), file=sys.stderr)
         return 1

@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from app.config import MODEL_METADATA_PATH, MODEL_PATH
+from app.infrastructure import telemetry
 from app.ml.features import FEATURE_COLUMNS, FEATURE_CONTRACT_VERSION, FeatureContractError, transform_transaction
 from app.models.schemas import Transaction
 
@@ -68,7 +69,8 @@ class Classifier:
             if not isinstance(metadata, dict):
                 raise ValueError("model metadata is invalid")
             expected_hash = metadata.get("artifact_sha256")
-            if not isinstance(expected_hash, str) or expected_hash != _sha256(artifact_path):
+            artifact_bytes = artifact_path.read_bytes()
+            if not isinstance(expected_hash, str) or expected_hash != hashlib.sha256(artifact_bytes).hexdigest():
                 raise ValueError("model artifact integrity check failed; retraining is required")
             if metadata.get("feature_contract_version") != FEATURE_CONTRACT_VERSION:
                 raise ValueError("model metadata uses an incompatible feature contract; retraining is required")
@@ -79,8 +81,7 @@ class Classifier:
             model_version = metadata.get("model_version")
             if not isinstance(model_version, str) or not model_version:
                 raise ValueError("model metadata is missing model_version")
-            with artifact_path.open("rb") as handle:
-                payload = pickle.load(handle)
+            payload = pickle.loads(artifact_bytes)
             if not isinstance(payload, dict) or "model" not in payload:
                 raise ValueError("model artifact payload is invalid")
             if payload.get("feature_contract_version") != FEATURE_CONTRACT_VERSION:
@@ -110,6 +111,7 @@ class Classifier:
             raise FeatureContractError("classifier feature order does not match the canonical contract")
         return transform_transaction(transaction).iloc[0].tolist()
 
+    @telemetry.tracked("scoring", "inference")
     def predict_probability(self, transaction: Transaction, *, rule_signal: float = 0.0) -> float:
         """Return a calibrated or raw fraud probability from the validated LightGBM model."""
 

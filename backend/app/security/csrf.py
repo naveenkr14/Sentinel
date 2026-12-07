@@ -43,5 +43,7 @@ def require_csrf(request: Request) -> None:
         return
     cookie_token = request.cookies.get(config.CSRF_COOKIE_NAME)
     header_token = request.headers.get(config.CSRF_HEADER_NAME)
-    if not cookie_token or not header_token or not secrets.compare_digest(cookie_token, header_token):
+    if not cookie_token or not header_token or not secrets.compare_digest(
+        cookie_token.encode("utf-8"), header_token.encode("utf-8"),
+    ):
         raise HTTPException(status_code=403, detail="CSRF validation failed")

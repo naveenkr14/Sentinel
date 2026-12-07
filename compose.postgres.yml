@@ -1,0 +1,19 @@
+name: sentinel-postgres-dev
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: sentinel_dev
+      POSTGRES_USER: sentinel_dev
+      POSTGRES_PASSWORD: ${SENTINEL_DEV_POSTGRES_PASSWORD:?Set a dedicated development password}
+    ports:
+      - "127.0.0.1:${SENTINEL_DEV_POSTGRES_PORT:-55432}:5432"
+    volumes:
+      - sentinel_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+volumes:
+  sentinel_pgdata:

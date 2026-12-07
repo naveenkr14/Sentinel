@@ -1,0 +1,62 @@
+services:
+  redis-quota:
+    image: redis:7.4.9-alpine
+    environment:
+      REDISCLI_AUTH: ${SENTINEL_DEV_QUOTA_PASSWORD:?Set a dedicated quota Redis password}
+    command:
+      - sh
+      - -ec
+      - |
+        case "$$REDISCLI_AUTH" in *[!a-f0-9]*) exit 2;; esac
+        test "$${#REDISCLI_AUTH}" -ge 32
+        printf 'requirepass %s\nmaxmemory 48mb\nmaxmemory-policy noeviction\nsave ""\nappendonly yes\nappendfsync always\n' "$$REDISCLI_AUTH" | exec redis-server -
+    ports:
+      - "127.0.0.1:${SENTINEL_DEV_QUOTA_PORT:-56379}:6379"
+    volumes:
+      - sentinel_redis_quota:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -qx PONG"]
+      interval: 3s
+      timeout: 2s
+      retries: 15
+  redis-cache:
+    image: redis:7.4.9-alpine
+    environment:
+      REDISCLI_AUTH: ${SENTINEL_DEV_CACHE_PASSWORD:?Set a dedicated cache Redis password}
+    command:
+      - sh
+      - -ec
+      - |
+        case "$$REDISCLI_AUTH" in *[!a-f0-9]*) exit 2;; esac
+        test "$${#REDISCLI_AUTH}" -ge 32
+        printf 'requirepass %s\nmaxmemory 32mb\nmaxmemory-policy allkeys-lru\nsave ""\nappendonly no\n' "$$REDISCLI_AUTH" | exec redis-server -
+    ports:
+      - "127.0.0.1:${SENTINEL_DEV_CACHE_PORT:-56380}:6379"
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -qx PONG"]
+      interval: 3s
+      timeout: 2s
+      retries: 15
+  redis-broker:
+    image: redis:7.4.9-alpine
+    environment:
+      REDISCLI_AUTH: ${SENTINEL_DEV_BROKER_PASSWORD:?Set a dedicated broker Redis password}
+    command:
+      - sh
+      - -ec
+      - |
+        case "$$REDISCLI_AUTH" in *[!a-f0-9]*) exit 2;; esac
+        test "$${#REDISCLI_AUTH}" -ge 32
+        printf 'requirepass %s\nmaxmemory 128mb\nmaxmemory-policy noeviction\nsave ""\nappendonly yes\nappendfsync everysec\n' "$$REDISCLI_AUTH" | exec redis-server -
+    ports:
+      - "127.0.0.1:${SENTINEL_DEV_BROKER_PORT:-56381}:6379"
+    volumes:
+      - sentinel_redis_broker:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -qx PONG"]
+      interval: 3s
+      timeout: 2s
+      retries: 15
+volumes:
+  sentinel_redis_quota:
+  sentinel_redis_broker:
